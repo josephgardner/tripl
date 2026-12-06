@@ -35,7 +35,7 @@ A base URI resolves local resource tokens according to RFC 3986 section 5.2; the
 
 An `@term alias <IRI>` declares an inline binding. Duplicate inline alias declarations are invalid, even if identical. A named `@context label <URL> sha256:HEX64` declares a flat remote context. The label MUST be unique; the URL MUST be an absolute HTTPS URL with no userinfo or fragment. The URL is a retrieval hint and the digest is an exact-byte integrity requirement, not a vocabulary IRI. Different labels MAY refer to identical bytes.
 
-The loader MUST supply the context's original representation bytes (after HTTP transfer/content decoding, before JSON parsing or any reserialization). Verify the SHA-256 digest over those bytes before parsing. The context MUST be UTF-8 JSON without BOM, exactly an object with a single `@context` member whose value is an object of alias keys and absolute IRI string values. Reject duplicate JSON keys at any level, invalid Unicode, invalid IRIs, and any other shapes (including `@import`, `@vocab`, scoped contexts, keyword aliases, arrays and type coercion). This shape is intentionally a restricted JSON-LD-compatible context, not arbitrary JSON-LD processing. The alias grammar disallows JSON-LD keywords. There are no transitive dependencies.
+The loader MUST supply the context's original representation bytes (after HTTP transfer/content decoding, before JSON parsing or any reserialization). Verify the SHA-256 digest over those bytes before parsing. The context MUST be UTF-8 JSON without BOM, exactly an object with a single `@context` member whose value is an object of alias keys and absolute IRI string values. Reject duplicate JSON keys at any level, invalid Unicode, invalid IRIs, and any other shapes (including `@import`, `@vocab`, scoped contexts, keyword aliases, arrays and type coercion). Tripl reads the `@context` member as a predicate alias table. Each value MUST be used verbatim as an RDF IRI when selected by Tripl's lookup rules below. The alias grammar disallows JSON-LD keywords. There are no transitive dependencies.
 
 Load and validate **every** declared context before expansion, even if no statement uses it. The parser MUST support a caller-supplied byte store keyed by digest for offline use. If bytes are absent, it MUST fail unless the caller has explicitly enabled a safe retrieval loader. On mismatch or retrieval failure it MUST NOT silently use live defaults or stale bytes with a different digest. A correctly pinned cache remains valid if the original publisher disappears. No availability guarantee is made without retaining the bytes.
 
@@ -109,6 +109,44 @@ book123 creator author1
 author1 name "F. Scott Fitzgerald"
 book123 date "1925-04-10"
 ```
+
+### Equivalent Turtle and JSON-LD
+
+Both Tripl examples above expand to the same four triples. For `book123 catalog:creator author1`, `@base` gives the two resource IRIs and the catalog's `creator` alias gives the Dublin Core predicate IRI.
+
+The [Tripl playground](editor.html) experiments with shorter source. It assumes Tripl 3 and `https://tripl.invalid/` when their declarations are omitted. A bare predicate without an alias uses the active base, and inline vocabulary suggestions can insert an explicit `@term`. These are experimental authoring rules. The collapsible preview shows the RDF graph and Turtle, N-Triples, and compact JSON-LD views of it.
+
+The [Turtle example](fixtures/book.ttl) expresses that graph with an explicit base and vocabulary prefixes.
+
+```turtle
+@base <http://example.com/> .
+@prefix dc: <http://purl.org/dc/elements/1.1/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+
+<book123> dc:title "The Great Gatsby" ;
+    dc:creator <author1> ;
+    dc:date "1925-04-10" .
+<author1> foaf:name "F. Scott Fitzgerald" .
+```
+
+Expanded JSON-LD 1.1 uses absolute IRIs for subjects and predicates, `@id` for a resource object, and `@value` for a string object. The date stays an `xsd:string` literal. The expanded document can be read offline using a JSON-LD processor. A [compact JSON-LD example](fixtures/book.jsonld) expresses the same graph using an inline JSON-LD context.
+
+```json
+[
+  {
+    "@id": "http://example.com/book123",
+    "http://purl.org/dc/elements/1.1/title": [{"@value": "The Great Gatsby"}],
+    "http://purl.org/dc/elements/1.1/creator": [{"@id": "http://example.com/author1"}],
+    "http://purl.org/dc/elements/1.1/date": [{"@value": "1925-04-10"}]
+  },
+  {
+    "@id": "http://example.com/author1",
+    "http://xmlns.com/foaf/0.1/name": [{"@value": "F. Scott Fitzgerald"}]
+  }
+]
+```
+
+These conversions preserve the RDF graph. Keep the Tripl source if authors need its comments, aliases, or statement order.
 
 ## 6. Migration from draft 2
 

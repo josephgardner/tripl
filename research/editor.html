@@ -68,8 +68,19 @@
     .quiet-button:disabled { opacity: .5; cursor: default; }
     .quiet-button[data-copied] { border-color: var(--ink); color: var(--ink); }
     .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.875rem, 1.5vw, 1.25rem); }
-    .workspace[data-output] { grid-template-columns: minmax(0, 1.23fr) minmax(0, .77fr); }
+    .workspace[data-output] { grid-template-columns: minmax(0, var(--source-share, 1.23fr)) 6px minmax(0, var(--output-share, .77fr)); }
+    .workspace[data-focus] { grid-template-columns: minmax(0, 1fr); }
+    .workspace[data-focus] > .pane:first-child, .workspace[data-focus] .pane-splitter, .workspace:not([data-output]) .pane-splitter { display: none; }
     .pane { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--sheet); overflow: hidden; }
+    .pane[data-expanded] { position: fixed; inset: 0; z-index: 50; border: 0; border-radius: 0; }
+    .pane[data-expanded] .pane-heading { flex: none; flex-wrap: nowrap; }
+    .pane[data-expanded] [role="tabpanel"] { height: auto; flex: 1 1 auto; min-height: 0; }
+    body:has(.pane[data-expanded]) { overflow: hidden; }
+    body[data-resizing] { user-select: none; cursor: col-resize; }
+    .pane-splitter { position: relative; width: 6px; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; }
+    .pane-splitter::before { position: absolute; inset-block: .35rem; left: 50%; width: 1px; background: var(--border); content: ''; transform: translateX(-50%); transition: width .1s, background .1s; }
+    .pane-splitter:hover::before, .pane-splitter:focus-visible::before, body[data-resizing] .pane-splitter::before { width: 3px; background: var(--ochre); }
+    .pane-splitter:focus-visible { outline: 2px solid var(--ember); outline-offset: -1px; }
     .pane-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-height: var(--pane-heading-height); padding: .5rem .85rem; border-bottom: 1px solid var(--border); }
     .pane-controls { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
     .source-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(12rem, 20vw, 17rem); }
@@ -159,11 +170,16 @@
     [role="tab"] { border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--ink-soft); padding: .2rem .45rem; font-size: .66rem; font-weight: 600; }
     [role="tab"]:hover { color: var(--ink); }
     [role="tab"][aria-selected="true"] { border-color: var(--border); background: var(--sheet); color: var(--ink); }
-    .graph-panel { overflow: auto; container-type: inline-size; }
-    .graph-board { position: relative; display: flex; align-items: center; justify-content: space-around; gap: 4rem; width: max-content; min-width: 100%; min-height: 100%; padding: 1.25rem 1.25rem; }
-    .graph-column { display: grid; gap: 1.15rem; flex: none; width: 10.75rem; z-index: 1; }
-    .graph-node { padding: .6rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); overflow-wrap: anywhere; }
-    .graph-node h3 { margin: 0 0 .4rem; color: var(--ink); font: 650 .76rem/1.4 var(--mono); }
+    .graph-panel { position: relative; overflow: hidden; container-type: inline-size; }
+    .graph-board { position: absolute; top: 0; left: 0; width: max-content; height: max-content; padding: 0; transform-origin: 0 0; }
+    .graph-node { position: absolute; width: 10.75rem; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); overflow-wrap: anywhere; transition: opacity .12s; }
+    .graph-board[data-focus] .graph-node.is-muted { opacity: .28; }
+    .graph-board[data-focus] .graph-edge.is-muted { opacity: .16; }
+    .graph-edge { transition: opacity .12s; }
+    .graph-edge.is-active text { opacity: 1; }
+    .graph-node h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: 0 0 .4rem; color: var(--ink); font: 650 .76rem/1.4 var(--mono); }
+    .graph-type { border: 1px solid var(--border); border-radius: 3px; padding: 0 .25rem; color: var(--ink-soft); font: 600 .58rem/1.55 var(--font); }
+    .graph-node:not(:has(dl)) h3 { margin-bottom: 0; }
     .graph-node dl { margin: 0; font-size: .72rem; }
     .graph-node dt { display: flex; align-items: center; gap: .28rem; color: var(--ink-soft); }
     .graph-node dt:not(:first-child) { margin-top: .3rem; }
@@ -177,11 +193,12 @@
     .graph-node .definition-glyph { font-size: .8rem; }
     .definition-glyph { font: 600 .6rem var(--mono); }
     .graph-arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-    .graph-arrows path { stroke: var(--ink-faint); stroke-width: 1.1; fill: none; }
+    .graph-arrows path { stroke: var(--ink-faint); stroke-width: 1.1; fill: none; pointer-events: stroke; }
     .graph-arrows marker path { fill: var(--ink-faint); stroke: none; }
-    .graph-arrows text { fill: var(--ink-soft); stroke: var(--sheet); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; font: .62rem var(--mono); text-anchor: middle; }
+    .graph-arrows text { fill: var(--ink-soft); stroke: var(--sheet); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; font: .62rem var(--mono); text-anchor: middle; opacity: 0; transition: opacity .12s; }
+    .graph-arrows[data-labels] text, .graph-edge:hover text, .graph-edge:focus-within text { opacity: 1; }
     .graph-arrows a { pointer-events: auto; cursor: pointer; }
-    .graph-arrows a:hover text { fill: var(--ink); }
+    .graph-arrows a:hover text, .graph-arrows a:focus-visible text { fill: var(--ink); }
     .graph-empty { color: var(--ink-soft); font-size: .8rem; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     [role="tabpanel"] { height: var(--code-height); flex: 1 0 auto; }
@@ -234,6 +251,7 @@
     @media (max-width: 56rem) {
       :root { --code-height: clamp(17rem, 42dvh, 26rem); }
       .workspace[data-output] { grid-template-columns: minmax(0, 1fr); }
+      .pane-splitter { display: none; }
       .source-body { display: block; }
       .bindings-sidebar { height: auto; border-left: 0; border-top: 1px solid var(--border); }
       .property-list { max-height: 19rem; }
@@ -242,12 +260,10 @@
       .source-highlight, #source { padding-inline: .55rem; font-size: .8125rem; }
     }
     @container (max-width: 31rem) {
-      .graph-board { gap: 3rem; padding-inline: .85rem; }
-      .graph-column { width: 9.25rem; }
+      .graph-node { width: 9.25rem; }
     }
     @container (max-width: 24rem) {
-      .graph-board { flex-direction: column; gap: 2.5rem; width: 100%; }
-      .graph-column { width: min(16rem, 100%); }
+      .graph-node { width: 8rem; }
     }
   </style>
 </head>
@@ -344,6 +360,7 @@ book123 date "1925-04-10"
           <p id="scope">One triple per line.</p>
         </div>
       </section>
+      <div class="pane-splitter" id="pane-splitter" role="separator" aria-orientation="vertical" aria-label="Resize source and preview" aria-valuemin="20" aria-valuemax="80" aria-valuenow="62" tabindex="0"></div>
       <section class="pane" id="output" aria-labelledby="output-heading">
         <div class="pane-heading">
           <h2 id="output-heading">Preview</h2>
@@ -354,6 +371,8 @@ book123 date "1925-04-10"
               <button type="button" id="rdf-tab" role="tab" aria-controls="rdf-panel" aria-selected="false" tabindex="-1" aria-label="RDF (N-Triples)">N-Triples</button>
               <button type="button" id="jsonld-tab" role="tab" aria-controls="jsonld-panel" aria-selected="false" tabindex="-1">JSON-LD</button>
             </div>
+            <button type="button" id="focus-output" class="quiet-button" aria-pressed="false" title="Hide the source pane and give the preview the full width">Focus</button>
+            <button type="button" id="expand-output" class="quiet-button" aria-pressed="false" aria-label="Toggle full screen preview">Full screen</button>
             <button type="button" id="copy-output" class="quiet-button" title="Copy the active preview; the graph copies as N-Triples">Copy</button>
           </div>
         </div>
@@ -445,8 +464,35 @@ book123 date "1925-04-10"
     }
 
     const graphBoard = document.getElementById('graph');
+    const graphPanel = document.getElementById('graph-panel');
+    let graphScale = 1;
     let drawArrows = () => {};
-    new ResizeObserver(() => drawArrows()).observe(graphBoard);
+    let graphView = null;
+    new ResizeObserver(() => fitGraph()).observe(graphPanel);
+
+    function fitGraph() {
+      if (!graphPanel.clientWidth || !graphPanel.clientHeight) return;
+      if (!graphBoard.querySelector('.graph-node')) {
+        graphScale = 1;
+        graphBoard.style.transform = '';
+        return;
+      }
+      const width = graphBoard.offsetWidth;
+      const height = graphBoard.offsetHeight;
+      if (!width || !height) return;
+      const scale = Math.min(1, graphPanel.clientWidth / width, graphPanel.clientHeight / height);
+      graphScale = scale;
+      const x = Math.max(0, (graphPanel.clientWidth - width * scale) / 2);
+      const y = Math.max(0, (graphPanel.clientHeight - height * scale) / 2);
+      graphBoard.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+      drawArrows();
+    }
+
+    function relayoutGraph() {
+      if (!graphView) return;
+      showGraph(graphView.graph, graphView.base, graphView.aliases);
+      fitGraph();
+    }
 
     function svgElement(name, attributes) {
       const element = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -454,23 +500,113 @@ book123 date "1925-04-10"
       return element;
     }
 
+    function layoutGrid(items, links, panelWidth, panelHeight) {
+      const count = items.length;
+      const maxWidth = Math.max(...items.map(item => item.w));
+      const aspect = Math.max(0.55, Math.min(2.4, panelWidth / Math.max(1, panelHeight)));
+      const columns = Math.max(1, Math.round(Math.sqrt(count * aspect)));
+      const rows = Math.ceil(count / columns);
+      const degree = new Map(items.map(item => [item.iri, 0]));
+      for (const [a, b] of links) {
+        degree.set(a.iri, degree.get(a.iri) + 1);
+        degree.set(b.iri, degree.get(b.iri) + 1);
+      }
+      const ordered = [...items].sort((a, b) => (degree.get(b.iri) - degree.get(a.iri)) || (a.index - b.index));
+      const cells = [];
+      for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+          const dx = column - (columns - 1) / 2;
+          const dy = row - (rows - 1) / 2;
+          cells.push({ column, row, distance: dx * dx + dy * dy });
+        }
+      }
+      cells.sort((a, b) => a.distance - b.distance || a.row - b.row || a.column - b.column);
+      const slotItems = new Array(count);
+      ordered.forEach((item, slot) => {
+        item.slot = slot;
+        slotItems[slot] = item;
+      });
+      const edgeCost = () => {
+        let total = 0;
+        for (const [a, b] of links) {
+          const first = cells[a.slot];
+          const second = cells[b.slot];
+          const dx = first.column - second.column;
+          const dy = first.row - second.row;
+          total += dx * dx + dy * dy;
+        }
+        return total;
+      };
+      const swapSlots = (first, second) => {
+        const a = slotItems[first];
+        const b = slotItems[second];
+        slotItems[first] = b;
+        slotItems[second] = a;
+        a.slot = second;
+        b.slot = first;
+      };
+      let best = edgeCost();
+      if (count <= 80) {
+        for (let pass = 0; pass < 6; pass += 1) {
+          let improved = false;
+          for (let i = 0; i < count; i += 1) {
+            for (let j = i + 1; j < count; j += 1) {
+              swapSlots(i, j);
+              const next = edgeCost();
+              if (next + 1e-6 < best) {
+                best = next;
+                improved = true;
+              } else {
+                swapSlots(i, j);
+              }
+            }
+          }
+          if (!improved) break;
+        }
+      }
+      const gap = 24;
+      const margin = 26;
+      const cellWidth = maxWidth + gap;
+      const rowHeights = Array.from({ length: rows }, () => 0);
+      for (const item of items) rowHeights[cells[item.slot].row] = Math.max(rowHeights[cells[item.slot].row], item.h);
+      const rowTops = [];
+      let y = margin;
+      for (const height of rowHeights) {
+        rowTops.push(y);
+        y += height + gap;
+      }
+      for (const item of items) {
+        const cell = cells[item.slot];
+        item.left = margin + cell.column * cellWidth + (maxWidth - item.w) / 2;
+        item.top = rowTops[cell.row] + (rowHeights[cell.row] - item.h) / 2;
+      }
+      return {
+        width: margin * 2 + columns * maxWidth + gap * (columns - 1),
+        height: y - gap + margin,
+      };
+    }
+
     function showGraph(graph, base, aliases) {
       drawArrows = () => {};
+      graphBoard.removeAttribute('data-focus');
       graphBoard.replaceChildren();
       if (!graph.size) {
         const empty = document.createElement('p');
         empty.className = 'graph-empty';
         empty.textContent = 'Write a triple to see it here.';
         graphBoard.append(empty);
+        graphScale = 1;
+        graphBoard.style.transform = '';
         return;
       }
       const labels = new Map([...aliases].map(([name, iri]) => [iri, name]));
       const name = (iri) => iri.startsWith(base) && iri.length > base.length ? iri.slice(base.length) : iri.split(/[/#]/).filter(Boolean).at(-1);
       const propertyName = (iri) => labels.get(iri) ?? name(iri);
+      const typeIri = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
       const resources = new Map([...graph.keys()].map(iri => [iri, new Map()]));
-      const incoming = new Set();
       for (const [subject, properties] of graph) {
         for (const [predicate, objects] of properties) {
+          if (predicate === typeIri) continue;
           for (const object of objects) {
             if (!('@id' in object)) continue;
             const target = object['@id'];
@@ -478,116 +614,186 @@ book123 date "1925-04-10"
             const outgoing = resources.get(subject);
             if (!outgoing.has(target)) outgoing.set(target, []);
             outgoing.get(target).push(predicate);
-            incoming.add(target);
           }
         }
       }
-      const columns = [];
-      const depth = new Map();
-      const roots = [...resources.keys()];
-      for (const root of [...roots.filter(iri => !incoming.has(iri)), ...roots]) {
-        if (depth.has(root)) continue;
-        const queue = [root];
-        depth.set(root, 0);
-        for (const iri of queue) {
-          const level = depth.get(iri);
-          (columns[level] ??= []).push(iri);
-          for (const target of resources.get(iri).keys()) {
-            if (depth.has(target)) continue;
-            depth.set(target, level + 1);
-            queue.push(target);
-          }
-        }
-      }
+      const nodeList = [...resources.keys()];
       const cards = new Map();
-      for (const entries of columns) {
-        const column = document.createElement('div');
-        column.className = 'graph-column';
-        for (const iri of entries) {
-          const card = document.createElement('article');
-          card.className = 'graph-node';
-          const heading = document.createElement('h3');
-          heading.textContent = name(iri);
-          heading.title = iri;
-          card.append(heading);
-          const fields = document.createElement('dl');
-          for (const [predicate, objects] of graph.get(iri) ?? []) {
-            const literals = objects.filter(object => '@value' in object);
-            if (!literals.length) continue;
-            const term = document.createElement('dt');
-            const termName = document.createElement('span');
-            termName.textContent = propertyName(predicate);
-            term.title = predicate;
-            term.append(termName, definitionLink(predicate));
-            fields.append(term);
-            for (const object of literals) {
-              const value = document.createElement('dd');
-              value.textContent = object['@value'];
-              fields.append(value);
-            }
-          }
-          if (fields.childElementCount) card.append(fields);
-          const outgoing = resources.get(iri);
-          if (outgoing.size) {
-            const list = document.createElement('ul');
-            list.className = 'visually-hidden';
-            for (const [target, predicates] of outgoing) {
-              const link = document.createElement('li');
-              link.textContent = `${predicates.map(propertyName).join(', ')} → ${name(target)}`;
-              list.append(link);
-            }
-            card.append(list);
-          }
-          cards.set(iri, card);
-          column.append(card);
+      const nodeIndex = new Map();
+      const items = [];
+      for (const iri of nodeList) {
+        const index = nodeIndex.size;
+        nodeIndex.set(iri, index);
+        const card = document.createElement('article');
+        card.className = 'graph-node';
+        card.dataset.index = index;
+        card.addEventListener('pointerenter', () => setHighlight(index));
+        card.addEventListener('pointerleave', () => setHighlight());
+        card.addEventListener('focusin', () => setHighlight(index));
+        card.addEventListener('focusout', event => { if (!card.contains(event.relatedTarget)) setHighlight(); });
+        const heading = document.createElement('h3');
+        const headingName = document.createElement('span');
+        headingName.textContent = name(iri);
+        heading.title = iri;
+        heading.append(headingName);
+        for (const object of graph.get(iri)?.get(typeIri) ?? []) {
+          if (!('@id' in object)) continue;
+          const badge = document.createElement('span');
+          badge.className = 'graph-type';
+          badge.textContent = name(object['@id']);
+          badge.title = object['@id'];
+          heading.append(badge);
         }
-        graphBoard.append(column);
+        card.append(heading);
+        const fields = document.createElement('dl');
+        for (const [predicate, objects] of graph.get(iri) ?? []) {
+          if (predicate === typeIri) continue;
+          const literals = objects.filter(object => '@value' in object);
+          if (!literals.length) continue;
+          const term = document.createElement('dt');
+          const termName = document.createElement('span');
+          termName.textContent = propertyName(predicate);
+          term.title = predicate;
+          term.append(termName, definitionLink(predicate));
+          fields.append(term);
+          for (const object of literals) {
+            const value = document.createElement('dd');
+            value.textContent = object['@value'];
+            fields.append(value);
+          }
+        }
+        if (fields.childElementCount) card.append(fields);
+        const outgoing = resources.get(iri);
+        if (outgoing.size) {
+          const list = document.createElement('ul');
+          list.className = 'visually-hidden';
+          for (const [target, predicates] of outgoing) {
+            const link = document.createElement('li');
+            link.textContent = `${predicates.map(propertyName).join(', ')} → ${name(target)}`;
+            list.append(link);
+          }
+          card.append(list);
+        }
+        cards.set(iri, card);
+        items.push({ iri, card, w: 0, h: 0 });
+        graphBoard.append(card);
+      }
+      items.forEach((item, index) => {
+        item.index = index;
+        item.w = item.card.offsetWidth || 172;
+        item.h = item.card.offsetHeight || 120;
+      });
+      const itemByIri = new Map(items.map(item => [item.iri, item]));
+      const graphLinks = [];
+      for (const [from, targets] of resources) {
+        for (const to of targets.keys()) graphLinks.push([itemByIri.get(from), itemByIri.get(to)]);
+      }
+      const layout = layoutGrid(items, graphLinks, graphPanel.clientWidth || 900, graphPanel.clientHeight || 600);
+      for (const item of items) {
+        item.card.style.left = `${item.left}px`;
+        item.card.style.top = `${item.top}px`;
+      }
+      graphBoard.style.width = `${layout.width}px`;
+      graphBoard.style.height = `${layout.height}px`;
+
+      function setHighlight(index) {
+        if (index === undefined) {
+          graphBoard.removeAttribute('data-focus');
+          graphBoard.querySelectorAll('.is-active, .is-muted').forEach(element => element.classList.remove('is-active', 'is-muted'));
+          return;
+        }
+        const active = new Set([String(index)]);
+        graphBoard.setAttribute('data-focus', '');
+        for (const group of graphBoard.querySelectorAll('.graph-edge')) {
+          const on = group.dataset.from === String(index) || group.dataset.to === String(index);
+          group.classList.toggle('is-active', on);
+          group.classList.toggle('is-muted', !on);
+          if (on) { active.add(group.dataset.from); active.add(group.dataset.to); }
+        }
+        for (const node of graphBoard.querySelectorAll('.graph-node')) {
+          const on = active.has(node.dataset.index);
+          node.classList.toggle('is-active', on);
+          node.classList.toggle('is-muted', !on);
+        }
       }
       const layer = svgElement('svg', { class: 'graph-arrows', 'aria-hidden': 'true' });
       graphBoard.prepend(layer);
       drawArrows = () => {
         const board = graphBoard.getBoundingClientRect();
         if (!board.width) return;
-        const vertical = getComputedStyle(graphBoard).flexDirection === 'column';
+        const scale = graphScale || 1;
+        const box = (element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            left: (rect.left - board.left) / scale,
+            top: (rect.top - board.top) / scale,
+            right: (rect.right - board.left) / scale,
+            bottom: (rect.bottom - board.top) / scale,
+            width: rect.width / scale,
+            height: rect.height / scale,
+          };
+        };
+        const borderPoint = (rect, towardX, towardY) => {
+          const centerX = rect.left + rect.width / 2;
+          const centerY = rect.top + rect.height / 2;
+          const dx = towardX - centerX;
+          const dy = towardY - centerY;
+          if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return { x: centerX, y: centerY };
+          const horizontal = Math.abs(dx) < 0.001 ? Infinity : rect.width / 2 / Math.abs(dx);
+          const vertical = Math.abs(dy) < 0.001 ? Infinity : rect.height / 2 / Math.abs(dy);
+          const ratio = Math.min(horizontal, vertical);
+          return { x: centerX + dx * ratio, y: centerY + dy * ratio };
+        };
         const marker = svgElement('marker', { id: 'graph-arrow', markerWidth: 7, markerHeight: 7, refX: 6, refY: 3.5, orient: 'auto' });
         marker.append(svgElement('path', { d: 'M0 0 L7 3.5 L0 7 Z' }));
         const elements = [marker];
+        const edgeCount = [...resources.values()].reduce((count, targets) => count + targets.size, 0);
+        layer.toggleAttribute('data-labels', edgeCount <= 14);
         for (const [from, targets] of resources) {
-          const source = cards.get(from).getBoundingClientRect();
+          const source = box(cards.get(from));
+          const sourceX = source.left + source.width / 2;
+          const sourceY = source.top + source.height / 2;
           for (const [to, predicates] of targets) {
-            const target = cards.get(to).getBoundingClientRect();
-            const sameColumn = depth.get(from) === depth.get(to);
-            const forward = !sameColumn && depth.get(from) < depth.get(to);
+            const target = box(cards.get(to));
+            const targetX = target.left + target.width / 2;
+            const targetY = target.top + target.height / 2;
             const predicate = predicates[0];
             const labelText = `${predicates.map(propertyName).join(', ')} ↗`;
             const labelLink = svgElement('a', { href: definitionUrl(predicate), target: '_blank', rel: 'noreferrer', 'aria-label': `Open definition ${predicate}` });
-            let label;
-            if (vertical && !sameColumn) {
-              const x1 = source.left + source.width / 2 - board.left;
-              const x2 = target.left + target.width / 2 - board.left;
-              const y1 = (forward ? source.bottom : source.top) - board.top;
-              const y2 = (forward ? target.top : target.bottom) - board.top;
-              const midpoint = (y1 + y2) / 2;
-              const curve = `M ${x1} ${y1} C ${x1} ${midpoint}, ${x2} ${midpoint}, ${x2} ${y2}`;
-              label = svgElement('text', { x: (x1 + x2) / 2 + 8, y: midpoint + 4, style: 'text-anchor: start' });
-              label.textContent = labelText;
-              labelLink.append(label);
-              elements.push(svgElement('path', { d: curve, 'marker-end': 'url(#graph-arrow)' }), labelLink);
-              continue;
+            let curve;
+            let labelX;
+            let labelY;
+            if (from === to) {
+              const edge = source.right;
+              curve = `M ${edge} ${sourceY - 14} C ${edge + 52} ${sourceY - 54}, ${edge + 52} ${sourceY + 54}, ${edge} ${sourceY + 14}`;
+              labelX = edge + 47;
+              labelY = sourceY + 3;
+            } else {
+              const start = borderPoint(source, targetX, targetY);
+              const end = borderPoint(target, sourceX, sourceY);
+              const dx = end.x - start.x;
+              const dy = end.y - start.y;
+              const distance = Math.hypot(dx, dy) || 1;
+              const normalX = -dy / distance;
+              const normalY = dx / distance;
+              const bend = Math.min(34, distance * 0.12);
+              curve = `M ${start.x} ${start.y} Q ${(start.x + end.x) / 2 + normalX * bend} ${(start.y + end.y) / 2 + normalY * bend} ${end.x} ${end.y}`;
+              labelX = (start.x + end.x) / 2 + normalX * 10;
+              labelY = (start.y + end.y) / 2 + normalY * 10 + 3;
             }
-            const x1 = (sameColumn || forward ? source.right : source.left) - board.left;
-            const x2 = (forward ? target.left : target.right) - board.left;
-            const y1 = source.top + source.height / 2 - board.top - (from === to ? 6 : 0);
-            const y2 = target.top + target.height / 2 - board.top + (from === to ? 6 : 0);
-            const bend = sameColumn ? 28 : (x2 - x1) * .48;
-            const curve = `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 + (sameColumn ? bend : -bend)} ${y2}, ${x2} ${y2}`;
-            label = svgElement('text', { x: (x1 + x2) / 2 + (sameColumn ? 20 : 0), y: (y1 + y2) / 2 - 7 });
-            label.textContent = labelText;
-            labelLink.append(label);
-            elements.push(svgElement('path', { d: curve, 'marker-end': 'url(#graph-arrow)' }), labelLink);
+            const text = svgElement('text', { x: labelX, y: labelY, style: 'text-anchor: middle' });
+            text.textContent = labelText;
+            labelLink.append(text);
+            const group = svgElement('g', { class: 'graph-edge', 'data-from': nodeIndex.get(from), 'data-to': nodeIndex.get(to) });
+            const title = svgElement('title', {});
+            title.textContent = `${labelText.replace(' ↗', '')} → ${name(to)}`;
+            const path = svgElement('path', { d: curve, 'marker-end': 'url(#graph-arrow)' });
+            group.append(title, path, labelLink);
+            elements.push(group);
           }
         }
         layer.replaceChildren(...elements);
+        if (graphBoard.hasAttribute('data-focus')) setHighlight(Number(graphBoard.dataset.focus));
       };
       drawArrows();
     }
@@ -621,6 +827,9 @@ book123 date "1925-04-10"
     const output = document.getElementById('output');
     const outputToggle = document.getElementById('output-toggle');
     const workspace = document.getElementById('workspace');
+    const splitter = document.getElementById('pane-splitter');
+    const focusOutput = document.getElementById('focus-output');
+    const expandOutput = document.getElementById('expand-output');
     const outputStatus = document.getElementById('output-status');
     const bindingsToggle = document.getElementById('bindings-toggle');
     const bindingsBack = document.getElementById('bindings-back');
@@ -1432,7 +1641,9 @@ book123 date "1925-04-10"
           jsonld: jsonLd(graph, header.base, aliases),
         };
         outputs.rdf = outputs.nt;
+        graphView = { graph, base: header.base, aliases: currentAliases };
         showGraph(graph, header.base, currentAliases);
+        fitGraph();
         showCode('turtle', outputs.turtle);
         showCode('rdf', outputs.rdf);
         showCode('jsonld', outputs.jsonld);
@@ -1585,11 +1796,87 @@ book123 date "1925-04-10"
     new ResizeObserver(sizeSourceHighlight).observe(source);
     outputToggle.addEventListener('click', () => {
       const visible = output.hidden;
+      if (!visible && workspace.hasAttribute('data-focus')) setFocus(false);
       output.hidden = !visible;
       workspace.toggleAttribute('data-output', visible);
       outputToggle.setAttribute('aria-expanded', visible);
       outputToggle.textContent = visible ? 'Hide preview' : 'View output';
+      requestAnimationFrame(relayoutGraph);
     });
+
+    function setFocus(focused) {
+      workspace.toggleAttribute('data-focus', focused);
+      focusOutput.textContent = focused ? 'Show source' : 'Focus';
+      focusOutput.setAttribute('aria-pressed', String(focused));
+      focusOutput.title = focused
+        ? 'Show the source pane again'
+        : 'Hide the source pane and give the preview the full width';
+      requestAnimationFrame(relayoutGraph);
+    }
+    focusOutput.addEventListener('click', () => setFocus(!workspace.hasAttribute('data-focus')));
+
+    function setExpanded(expanded) {
+      output.toggleAttribute('data-expanded', expanded);
+      expandOutput.textContent = expanded ? 'Exit full screen' : 'Full screen';
+      expandOutput.setAttribute('aria-pressed', String(expanded));
+      requestAnimationFrame(relayoutGraph);
+    }
+    expandOutput.addEventListener('click', () => setExpanded(!output.hasAttribute('data-expanded')));
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !output.hasAttribute('data-expanded') || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      setExpanded(false);
+      expandOutput.focus({ preventScroll: true });
+    });
+
+    const splitterWidth = 6;
+    let splitRatio = 0.615;
+    try {
+      const saved = Number(localStorage.getItem('tripl-split'));
+      if (saved >= 0.2 && saved <= 0.8) splitRatio = saved;
+    } catch {}
+    function applySplit(ratio, persist = false) {
+      splitRatio = Math.min(0.8, Math.max(0.2, ratio));
+      workspace.style.setProperty('--source-share', `${splitRatio}fr`);
+      workspace.style.setProperty('--output-share', `${1 - splitRatio}fr`);
+      splitter.setAttribute('aria-valuenow', String(Math.round(splitRatio * 100)));
+      if (persist) {
+        try { localStorage.setItem('tripl-split', String(splitRatio)); } catch {}
+      }
+      requestAnimationFrame(fitGraph);
+    }
+    applySplit(splitRatio);
+    let splitPointer = null;
+    splitter.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      splitPointer = event.pointerId;
+      splitter.setPointerCapture(event.pointerId);
+      document.body.setAttribute('data-resizing', '');
+    });
+    splitter.addEventListener('pointermove', event => {
+      if (splitPointer === null) return;
+      const rect = workspace.getBoundingClientRect();
+      const usable = rect.width - splitterWidth;
+      if (usable > 0) applySplit((event.clientX - rect.left) / usable);
+    });
+    function endSplit(event) {
+      if (splitPointer === null) return;
+      splitPointer = null;
+      document.body.removeAttribute('data-resizing');
+      if (splitter.hasPointerCapture(event.pointerId)) splitter.releasePointerCapture(event.pointerId);
+      applySplit(splitRatio, true);
+      requestAnimationFrame(relayoutGraph);
+    }
+    splitter.addEventListener('pointerup', endSplit);
+    splitter.addEventListener('pointercancel', endSplit);
+    splitter.addEventListener('keydown', event => {
+      const step = event.shiftKey ? 0.05 : 0.02;
+      if (event.key === 'ArrowLeft') { event.preventDefault(); applySplit(splitRatio - step, true); }
+      else if (event.key === 'ArrowRight') { event.preventDefault(); applySplit(splitRatio + step, true); }
+      else if (event.key === 'Home') { event.preventDefault(); applySplit(0.2, true); }
+      else if (event.key === 'End') { event.preventDefault(); applySplit(0.8, true); }
+    });
+    splitter.addEventListener('dblclick', () => applySplit(0.615, true));
 
     const tabs = [...document.querySelectorAll('[role="tab"]')];
     function selectTab(selected) {
@@ -1599,6 +1886,7 @@ book123 date "1925-04-10"
         tab.tabIndex = active ? 0 : -1;
         document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
       }
+      if (selected.id === 'graph-tab') requestAnimationFrame(relayoutGraph);
     }
     for (const [index, tab] of tabs.entries()) {
       tab.addEventListener('click', () => selectTab(tab));

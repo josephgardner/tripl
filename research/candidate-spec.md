@@ -114,7 +114,9 @@ book123 date "1925-04-10"
 
 Both Tripl examples above expand to the same four triples. For `book123 catalog:creator author1`, `@base` gives the two resource IRIs and the catalog's `creator` alias gives the Dublin Core predicate IRI.
 
-The [Tripl playground](editor.html) experiments with shorter source. It assumes Tripl 3 and `https://tripl.invalid/` when their declarations are omitted. A bare predicate without an alias uses the active base, and inline vocabulary suggestions can insert an explicit `@term`. These are experimental authoring rules. The collapsible preview shows the RDF graph and Turtle, N-Triples, and compact JSON-LD views of it.
+The [Tripl playground](editor.html) experiments with shorter source. It assumes Tripl 3 and the page's origin as the base (for example `https://example.com/`) when their declarations are omitted. A bare predicate without an alias uses the active base. Authors can use `@term` for individual aliases, and vocabulary suggestions can qualify a predicate with a namespace prefix. These are experimental authoring rules. The collapsible preview shows the RDF graph and Turtle, N-Triples, and compact JSON-LD views of it.
+
+The playground also prototypes `@prefix dc <http://purl.org/dc/elements/1.1/>`. Write this declaration before the triples and use names such as `dc:title` wherever an IRI is expected. Expansion concatenates the namespace IRI and the local name. Each prefix label can be declared once. The candidate's pinned context lookup rules above remain separate from this experiment.
 
 The [Turtle example](fixtures/book.ttl) expresses that graph with an explicit base and vocabulary prefixes.
 

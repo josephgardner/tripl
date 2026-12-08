@@ -34,6 +34,8 @@ The complete alias-style Turtle fixture takes 392 bytes, compared with 262 for t
 
 ## Decision for the pilot
 
+The live-feed task gives the pilot a second criterion. A cataloger can send a link while a downstream process is already reading. Test when the first link becomes usable and what the consumer keeps if the feed later fails. [Streaming experiment](streaming.md).
+
 Include a one-statement-per-line Turtle template in the next editing trial. Arbitrary short labels, line-local edits, and offline replay of this graph already work with existing readers. The remaining case for Tripl is more specific. Its table lookup catches some legal-but-unintended predicates, and the candidate detects conflicts between publishers before selecting a bare name. If maintainers want those checks in Turtle, someone must validate the authoring convention, including suffixes and rebinding. An ordinary Turtle reader accepts both.
 
 Give catalogers the same credit correction and conflicting-vocabulary task in this Turtle template, inline Tripl, and pinned Tripl. Count incorrect predicate IRIs as errors even when parsing succeeds. Record header setup separately from edit time and have a fresh reader replay the handoff offline. A repeatable reduction in semantic errors or editing time could justify the extra reader or context-management work. This experiment measured protocol behavior only. It leaves that human benefit open.

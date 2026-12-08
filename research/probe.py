@@ -37,31 +37,18 @@ def read_context(raw, digest):
         iri(v)
     return doc['@context']
 
-def expand(doc, store):
-    lines = [s.strip(' \t') for s in doc.splitlines() if s.strip(' \t') and not s.strip(' \t').startswith('#')]
-    require(len(lines) >= 2 and lines[0] == '@tripl 3', 'invalid version')
-    base_tokens = lines[1].split()
+def expand_lines(lines, store):
+    """Yield statement occurrences. Exhaust the iterator to validate the input."""
+    trimmed = (line.strip(' \t') for line in lines)
+    significant = (line for line in trimmed if line and not line.startswith('#'))
+    require(next(significant, None) == '@tripl 3', 'invalid version')
+    base_tokens = next(significant, '').split()
     require(len(base_tokens) == 2 and base_tokens[0] == '@base', 'missing base')
     base = iri(base_tokens[1]); b = urlsplit(base)
     require(b.path.endswith('/') and not (b.query or b.fragment or b.username) and not any(x in ('.', '..') for x in b.path.split('/')), 'invalid base')
-    maps = {}; inline = {}; body = []
-    for line in lines[2:]:
-        if line.startswith('@'):
-            require(not body, 'directive after body')
-            t = line.split()
-            if t[0] == '@context':
-                require(len(t) == 4 and ALIAS.fullmatch(t[1]) and t[1] not in maps, 'invalid context label')
-                require(t[2].startswith('<https://') and t[2].endswith('>'), 'invalid context URL')
-                require(re.fullmatch(r'sha256:[0-9a-f]{64}', t[3]), 'invalid digest')
-                digest = t[3][7:]; require(digest in store, 'missing context')
-                maps[t[1]] = read_context(store[digest], digest)
-            elif t[0] == '@term':
-                require(len(t) == 3 and ALIAS.fullmatch(t[1]) and t[1] not in inline and t[2].startswith('<') and t[2].endswith('>'), 'invalid term')
-                inline[t[1]] = iri(t[2][1:-1])
-            else:
-                raise ValueError('unknown directive')
-        else:
-            body.append(line)
+    maps = {}
+    inline = {}
+
     def resource(t):
         if t.startswith('<') and t.endswith('>'):
             return URIRef(iri(t[1:-1]))
@@ -77,8 +64,25 @@ def expand(doc, store):
         hits = {m[t] for m in [inline, *maps.values()] if t in m}
         require(len(hits) == 1, 'ambiguous predicate' if hits else 'unknown predicate')
         return URIRef(next(iter(hits)))
-    result = Graph()
-    for line in body:
+    body_started = False
+    for line in significant:
+        if line.startswith('@'):
+            require(not body_started, 'directive after body')
+            t = line.split()
+            if t[0] == '@context':
+                require(len(t) == 4 and ALIAS.fullmatch(t[1]) and t[1] not in maps, 'invalid context label')
+                require(t[2].startswith('<https://') and t[2].endswith('>'), 'invalid context URL')
+                require(re.fullmatch(r'sha256:[0-9a-f]{64}', t[3]), 'invalid digest')
+                digest = t[3][7:]; require(digest in store, 'missing context')
+                maps[t[1]] = read_context(store[digest], digest)
+            elif t[0] == '@term':
+                require(len(t) == 3 and ALIAS.fullmatch(t[1]) and t[1] not in inline and t[2].startswith('<') and t[2].endswith('>'), 'invalid term')
+                inline[t[1]] = iri(t[2][1:-1])
+            else:
+                raise ValueError('unknown directive')
+            continue
+
+        body_started = True
         t = line.split(None,2); require(len(t) == 3, 'invalid triple')
         s,p,o = t
         if o.startswith('"'):
@@ -86,7 +90,13 @@ def expand(doc, store):
             obj = Literal(v, datatype=XSD.string)
         else:
             obj = resource(o)
-        result.add((resource(s), predicate(p), obj))
+        yield resource(s), predicate(p), obj
+
+
+def expand(doc, store):
+    result = Graph()
+    for triple in expand_lines(doc.splitlines(), store):
+        result.add(triple)
     return result
 
 def rdf11_set(g):

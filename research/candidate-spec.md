@@ -1,6 +1,15 @@
+---
+title: Tripl 3 draft
+layout: default
+---
+
 # Tripl 3: pinned predicate contexts (candidate, not adopted)
 
-Date: 2026-12-05. Status: experimental proposal for review. This is a deliberately small RDF 1.1 graph subset, not a replacement for all RDF serializations. See [research-note.md](research-note.md) for rationale. Normative words MUST, MUST NOT, and MAY have their ordinary RFC 2119/8174 meanings here.
+**Experimental draft · 2026-12-05**
+
+This is a deliberately small RDF 1.1 graph subset, not a replacement for all RDF serializations. See [research-note.md](research-note.md) for rationale. Normative words MUST, MUST NOT, and MAY have their ordinary RFC 2119/8174 meanings here.
+
+[Try the playground with inline bindings](editor.html).
 
 ## 1. Contract
 
@@ -178,5 +187,7 @@ The included probe exercises a subset of these cases and compares the fixture ag
 ## 8. Open issues and exit criteria
 
 Whether remote contexts earn their complexity remains an experiment. If inline aliases plus authoring discovery suffice, remove `@context` from the minimal standard. Consider typed/language-tagged literals only after the core is tested. Do not create a custom class language, context recursion or arbitrary ontology inference before there is a use case and conformance plan. No new media-type or well-known registration is claimed. A future interoperable public spec must address format identification and, if needed, media-type registration under RFC 6838.
+
+The document rule in §3 governs finite imports. The [streaming experiment](streaming.md) shows that a reader can deliver tentative statements before EOF. If a pilot needs durable updates on a connection that can stay open indefinitely, decide its acceptance unit and completion signal before specifying a feed profile.
 
 Normative foundations: [RDF 1.1 Concepts](https://www.w3.org/TR/rdf11-concepts/), [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986), [RFC 3987](https://www.rfc-editor.org/rfc/rfc3987), [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259), [JSON-LD 1.1](https://www.w3.org/TR/json-ld11/), [RFC 8615](https://www.rfc-editor.org/rfc/rfc8615).

@@ -287,7 +287,7 @@
           <button type="button" data-theme-option="dark" aria-pressed="false">Dark</button>
           <button type="button" data-theme-option="os" aria-pressed="true">OS</button>
         </div>
-        <a class="app-link" href="candidate-spec.md#5-complete-offline-example">Read the draft</a>
+        <a class="app-link" id="draft-link" href="candidate-spec.html">Read the draft</a>
       </div>
     </header>
     <section class="workspace" id="workspace" data-output>
@@ -357,7 +357,7 @@ book123 date "1925-04-10"
         </div>
         <div class="feedback">
           <p id="diagnostic" role="status"></p>
-          <p id="scope">One triple per line.</p>
+          <p id="scope">One triple per line. Use inline <code>@term</code> bindings.</p>
         </div>
       </section>
       <div class="pane-splitter" id="pane-splitter" role="separator" aria-orientation="vertical" aria-label="Resize source and preview" aria-valuemin="20" aria-valuemax="80" aria-valuenow="62" tabindex="0"></div>
@@ -400,6 +400,10 @@ book123 date "1925-04-10"
   <script src="tripl-demo.js"></script>
   <script src="tripl-highlight.js"></script>
   <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('draft-link').href = 'candidate-spec.md';
+    }
+
     const supportedVersion = '3';
     const defaultBase = location.protocol === 'file:' ? 'https://example.com/' : `${location.origin}/`;
     const vocabularyIcons = new Map([

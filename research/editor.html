@@ -1,0 +1,1924 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem('tripl-theme') || 'os';
+    } catch {}
+  </script>
+  <title>Tripl playground</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: light-dark(#f7f7f4, #232426);
+      --sheet: light-dark(#f2f1ed, #2b2d30);
+      --editor-paper: light-dark(#fffdfa, #333538);
+      --card: light-dark(#fffdf9, #36383c);
+      --ink: light-dark(#26251e, #edece8);
+      --ink-soft: light-dark(#65645d, #c2c1bb);
+      --ink-quiet: light-dark(#6d6a61, #aca9a2);
+      --ink-faint: light-dark(#85837a, #969590);
+      --border: light-dark(#cdcdc9, #4b4d52);
+      --ochre: light-dark(#98601d, #d4af73);
+      --ember: light-dark(#a04222, #e9ac91);
+      --error: light-dark(#ae2549, #f08da5);
+      --string: light-dark(#8a5a2b, #d8bd98);
+      --mark: light-dark(#e6e5e0, #393b40);
+      --radius: 6px;
+      --radius-sm: 4px;
+      --font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --serif: "EB Garamond", "Iowan Old Style", Palatino, Georgia, serif;
+      --mono: "berkeleyMono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --code-height: clamp(21rem, calc(100dvh - 11.5rem), 60rem);
+      --pane-heading-height: 3rem;
+      --source-line-height: 1.65rem;
+      --shadow: 0 14px 34px light-dark(rgba(38, 37, 30, .14), rgba(0, 0, 0, .32));
+    }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--font); }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    main { width: min(104rem, calc(100% - 2 * clamp(.875rem, 2.2vw, 2.5rem))); margin: auto; padding: 1.375rem 0 1.5rem; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font: 500 1.3rem/1.2 var(--serif); letter-spacing: -.01em; }
+    h2 { font-size: .75rem; font-weight: 650; }
+    a { color: var(--ember); }
+    button { font: inherit; cursor: pointer; }
+    .app-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: .875rem; }
+    .brand { display: flex; align-items: center; gap: .55rem; }
+    .app-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .theme-toggle { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+    .theme-toggle button { border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--ink-soft); padding: .18rem .38rem; font-size: .6rem; font-weight: 600; }
+    .theme-toggle button[aria-pressed="true"] { background: var(--sheet); border-color: var(--border); color: var(--ink); }
+    .theme-toggle button:hover { color: var(--ink); }
+    .brand-mark { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--mark); color: var(--ink); }
+    .brand-mark svg { display: block; width: 1.4rem; height: 1.4rem; }
+    .brand-mark path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+    .brand-mark circle { fill: var(--mark); stroke: currentColor; stroke-width: 1.5; }
+    .brand-mark .node-fill { fill: currentColor; }
+    .app-link { color: var(--ink-soft); font-size: .68rem; font-weight: 500; text-decoration: none; padding: .3rem .45rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+    .app-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+    .quiet-button { display: inline-flex; align-items: center; justify-content: center; min-height: 1.85rem; padding: .22rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--ink-soft); font-size: .72rem; font-weight: 600; }
+    .quiet-button:hover { background: var(--card); color: var(--ink); }
+    .quiet-button:disabled { opacity: .5; cursor: default; }
+    .quiet-button[data-copied] { border-color: var(--ink); color: var(--ink); }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.875rem, 1.5vw, 1.25rem); }
+    .workspace[data-output] { grid-template-columns: minmax(0, var(--source-share, 1.23fr)) 6px minmax(0, var(--output-share, .77fr)); }
+    .workspace[data-focus] { grid-template-columns: minmax(0, 1fr); }
+    .workspace[data-focus] > .pane:first-child, .workspace[data-focus] .pane-splitter, .workspace:not([data-output]) .pane-splitter { display: none; }
+    .pane { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--sheet); overflow: hidden; }
+    .pane[data-expanded] { position: fixed; inset: 0; z-index: 50; border: 0; border-radius: 0; }
+    .pane[data-expanded] .pane-heading { flex: none; flex-wrap: nowrap; }
+    .pane[data-expanded] [role="tabpanel"] { height: auto; flex: 1 1 auto; min-height: 0; }
+    body:has(.pane[data-expanded]) { overflow: hidden; }
+    body[data-resizing] { user-select: none; cursor: col-resize; }
+    .pane-splitter { position: relative; width: 6px; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; }
+    .pane-splitter::before { position: absolute; inset-block: .35rem; left: 50%; width: 1px; background: var(--border); content: ''; transform: translateX(-50%); transition: width .1s, background .1s; }
+    .pane-splitter:hover::before, .pane-splitter:focus-visible::before, body[data-resizing] .pane-splitter::before { width: 3px; background: var(--ochre); }
+    .pane-splitter:focus-visible { outline: 2px solid var(--ember); outline-offset: -1px; }
+    .pane-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-height: var(--pane-heading-height); padding: .5rem .85rem; border-bottom: 1px solid var(--border); }
+    .pane-controls { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+    .source-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(12rem, 20vw, 17rem); }
+    .source-body:has(.bindings-toggle[aria-expanded="false"]) { grid-template-columns: minmax(0, 1fr) 2.3rem; }
+    .source-editor { min-width: 0; }
+    #source-heading { font-size: .82rem; }
+    .source-history { width: min(20rem, calc(100vw - 1.75rem)); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+    @supports (position-area: bottom) {
+      .source-history { position-area: bottom span-left; position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block; margin: .35rem 0; }
+      @media (max-width: 35rem) {
+        .source-history { position-area: bottom span-all; position-try-fallbacks: flip-block; justify-self: center; }
+      }
+    }
+    .history-heading { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .55rem .7rem; border-bottom: 1px solid var(--border); }
+    .history-list { max-height: min(18rem, 48dvh); margin: 0; padding: .25rem 0; overflow: auto; list-style: none; }
+    .history-state { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; width: 100%; min-height: 2rem; padding: .3rem .7rem; border: 0; background: transparent; color: var(--ink); font-size: .75rem; text-align: left; overflow-wrap: anywhere; }
+    .history-state[data-future] { color: var(--ink-quiet); }
+    .history-state:hover, .history-state[aria-current="step"] { background: var(--sheet); }
+    .history-state[aria-current="step"] { box-shadow: inset 2px 0 var(--ochre); }
+    .history-state:focus-visible { outline-offset: -2px; }
+    .history-current { flex: none; color: var(--ink-soft); font-size: .65rem; }
+    .bindings-sidebar { --inspector-gutter: .85rem; --inspector-rule: light-dark(#dedbd3, #414348); --inspector-selected: light-dark(#eee0c8, #493d2d); display: flex; flex-direction: column; height: calc(var(--code-height) + var(--pane-heading-height)); min-width: 0; border-left: 1px solid var(--border); }
+    .bindings-heading { flex: none; display: flex; align-items: center; min-height: var(--pane-heading-height); padding-inline: .5rem; }
+    :is(.bindings-toggle, .bindings-back) { display: flex; flex: 1; align-items: center; gap: .35rem; min-height: 2rem; padding: .25rem .35rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: .78rem; font-weight: 650; text-align: left; }
+    :is(.bindings-toggle, .bindings-back):hover { background: var(--card); }
+    :is(.bindings-toggle, .bindings-back):focus-visible { outline-offset: -2px; }
+    .bindings-heading:has(.bindings-toggle[aria-expanded="false"]) + .bindings-content { display: none; }
+    .bindings-toggle[aria-expanded="true"] .bindings-arrow { transform: rotate(90deg); }
+    .bindings-footer { flex: none; display: flex; justify-content: flex-end; padding: .25rem .5rem; border-top: 1px solid var(--inspector-rule); }
+    .bindings-footer:has(.bindings-review[hidden]) { display: none; }
+    .bindings-review { padding-inline: .35rem; border-color: transparent; color: var(--ochre); font-size: .68rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .bindings-arrow { color: var(--ink-quiet); font: 700 .9rem/1 var(--font); }
+    .bindings-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .property-list { flex: 1; min-height: 0; overflow: auto; padding: .25rem 0; border-top: 1px solid var(--inspector-rule); }
+    .property-group + .property-group:not(:empty) { border-top: 1px solid var(--inspector-rule); margin-top: .25rem; padding-top: .25rem; }
+    .property-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-inline: .4rem; border-radius: var(--radius-sm); }
+    .property-row:hover, .property-row:focus-within { background: var(--card); }
+    .property-row:has(.property-field[aria-expanded="true"]) { background: var(--inspector-selected); border-end-start-radius: 0; border-end-end-radius: 0; }
+    .property-action { margin-inline-end: .2rem; padding-inline: .35rem; border-color: transparent; color: var(--ink); font-size: .68rem; white-space: nowrap; }
+    .property-action:hover { background: var(--card); border-color: var(--inspector-rule); }
+    .property-hint { gap: .28rem; color: var(--ink-soft); }
+    .property-hint[data-unopened] { color: var(--ochre); }
+    .property-hint:hover, .property-hint:focus-visible { text-decoration: underline; text-underline-offset: 2px; }
+    .match-found-icon { position: relative; flex: none; width: .95rem; height: .95rem; }
+    .match-found-icon::before { position: absolute; top: 0; left: 0; width: .72rem; height: .72rem; border: 1px solid; border-radius: 50%; content: ''; box-sizing: border-box; }
+    .match-found-icon::after { position: absolute; top: .64rem; left: .64rem; width: .34rem; height: 1px; background: currentColor; content: ''; transform: rotate(45deg); transform-origin: left; }
+    .match-found-icon span { position: absolute; top: .19rem; left: .17rem; width: .36rem; height: .21rem; border: solid; border-width: 0 0 1px 1px; transform: rotate(-45deg); }
+    .property-field { display: flex; align-items: baseline; gap: .45rem; grid-column: 1 / -1; width: 100%; min-height: 2.15rem; padding: .5rem .45rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); text-align: left; }
+    .property-row:has(.property-action) .property-field { grid-column: 1; }
+    .property-field:focus-visible { outline-offset: -2px; }
+    .property-disclosure { flex: none; width: .6rem; color: var(--ink-quiet); font: 700 .85rem/1 var(--font); text-align: center; }
+    .property-field[aria-expanded="true"] .property-disclosure { transform: rotate(90deg); }
+    .property-name, .property-value { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .property-name { font: 650 .75rem/1.25 var(--mono); }
+    .property-field[data-directive] .property-name { flex: none; }
+    .property-value { color: var(--ink-soft); font: .7rem/1.35 var(--mono); }
+    .property-state { border-radius: 3px; padding: .07rem .25rem; background: var(--sheet); color: var(--ink-soft); font: 650 .59rem/1.3 var(--font); }
+    .property-empty { padding: .45rem .55rem; color: var(--ink-soft); font-size: .7rem; }
+    .editor-wrap { display: flex; height: var(--code-height); overflow: hidden; background: var(--editor-paper); }
+    .editor-wrap[data-state="error"] { box-shadow: inset 0 0 0 1px var(--error); }
+    .code-gutter { flex: none; min-width: 3.25rem; padding: 1rem .45rem 1rem .65rem; overflow: hidden; color: var(--ink-quiet); text-align: right; user-select: none; font: .76rem/var(--source-line-height) var(--mono); }
+    .gutter-row { display: flex; align-items: center; justify-content: flex-end; gap: .3rem; height: var(--source-line-height); }
+    .gutter-row[data-error] { color: var(--error); font-weight: 700; }
+    .gutter-error { color: var(--error); font-size: .65rem; }
+    .source-input { position: relative; flex: 1; min-width: 0; }
+    .source-highlight, #source { margin: 0; padding: 1rem .75rem; border: 0; white-space: pre; font: .875rem/var(--source-line-height) var(--mono); font-variant-ligatures: none; tab-size: 4; }
+    .source-highlight { position: absolute; inset: 0 auto auto 0; overflow: hidden; pointer-events: none; color: var(--ink); }
+    #source { position: relative; display: block; width: 100%; height: 100%; background: transparent; color: var(--ink); resize: none; overflow: auto; }
+    #source[data-highlighted] { color: transparent; caret-color: var(--ink); }
+    .source-highlight .syntax-directive, .source-highlight .syntax-version { color: light-dark(#75436d, #dbb3d4); }
+    .source-highlight .syntax-predicate { color: light-dark(#405b7a, #b1c9e8); }
+    .source-highlight .syntax-comment { color: var(--ink-quiet); }
+    textarea:focus-visible { outline: 0; box-shadow: inset 2px 0 var(--ink-faint); }
+    textarea::selection { background: light-dark(#ddddd5, #50545c); color: var(--ink); }
+    @media (forced-colors: active) {
+      .source-highlight { display: none; }
+      #source[data-highlighted] { color: CanvasText; caret-color: CanvasText; }
+    }
+    .feedback { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; min-height: 2.35rem; padding: .45rem .7rem; border-top: 1px solid var(--border); color: var(--ink-soft); font-size: .7rem; }
+    #diagnostic[data-error] { color: var(--error); }
+    #output-status { display: inline-flex; align-items: center; gap: .4rem; font-variant-numeric: tabular-nums; }
+    #output-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+    #output-status[data-state="tentative"]::before { background: var(--ochre); }
+    #output-status[data-state="stale"]::before { background: var(--ochre); }
+    #output-status[data-state="empty"]::before { background: var(--ink-faint); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 2px; background: var(--card); }
+    [role="tab"] { border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--ink-soft); padding: .2rem .45rem; font-size: .66rem; font-weight: 600; }
+    [role="tab"]:hover { color: var(--ink); }
+    [role="tab"][aria-selected="true"] { border-color: var(--border); background: var(--sheet); color: var(--ink); }
+    .graph-panel { position: relative; overflow: hidden; container-type: inline-size; }
+    .graph-board { position: absolute; top: 0; left: 0; width: max-content; height: max-content; padding: 0; transform-origin: 0 0; }
+    .graph-node { position: absolute; width: 10.75rem; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); overflow-wrap: anywhere; transition: opacity .12s; }
+    .graph-board[data-focus] .graph-node.is-muted { opacity: .28; }
+    .graph-board[data-focus] .graph-edge.is-muted { opacity: .16; }
+    .graph-edge { transition: opacity .12s; }
+    .graph-edge.is-active text { opacity: 1; }
+    .graph-node h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: 0 0 .4rem; color: var(--ink); font: 650 .76rem/1.4 var(--mono); }
+    .graph-type { border: 1px solid var(--border); border-radius: 3px; padding: 0 .25rem; color: var(--ink-soft); font: 600 .58rem/1.55 var(--font); }
+    .graph-node:not(:has(dl)) h3 { margin-bottom: 0; }
+    .graph-node dl { margin: 0; font-size: .72rem; }
+    .graph-node dt { display: flex; align-items: center; gap: .28rem; color: var(--ink-soft); }
+    .graph-node dt:not(:first-child) { margin-top: .3rem; }
+    .graph-node dd { margin: 0; color: var(--ink); white-space: pre-wrap; }
+    .definition-link { display: inline-flex; align-items: center; justify-content: center; color: var(--ink-faint); text-decoration: none; line-height: 1; }
+    .definition-link:hover { color: var(--ink); }
+    .definition-link img { width: 10px; height: 10px; object-fit: contain; }
+    .graph-node .definition-link { width: 1.4rem; height: 1.4rem; flex: none; border-radius: var(--radius-sm); }
+    .graph-node .definition-link:hover { background: var(--sheet); }
+    .graph-node .definition-link img { width: 16px; height: 16px; }
+    .graph-node .definition-glyph { font-size: .8rem; }
+    .definition-glyph { font: 600 .6rem var(--mono); }
+    .graph-arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+    .graph-arrows path { stroke: var(--ink-faint); stroke-width: 1.1; fill: none; pointer-events: stroke; }
+    .graph-arrows marker path { fill: var(--ink-faint); stroke: none; }
+    .graph-arrows text { fill: var(--ink-soft); stroke: var(--sheet); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; font: .62rem var(--mono); text-anchor: middle; opacity: 0; transition: opacity .12s; }
+    .graph-arrows[data-labels] text, .graph-edge:hover text, .graph-edge:focus-within text { opacity: 1; }
+    .graph-arrows a { pointer-events: auto; cursor: pointer; }
+    .graph-arrows a:hover text, .graph-arrows a:focus-visible text { fill: var(--ink); }
+    .graph-empty { color: var(--ink-soft); font-size: .8rem; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    [role="tabpanel"] { height: var(--code-height); flex: 1 0 auto; }
+    [role="tabpanel"] pre { margin: 0; padding: 1rem; overflow: auto; height: 100%; font: .8125rem/1.65 var(--mono); color: var(--ink); }
+    code { font: inherit; }
+    .syntax-iri { color: var(--ember); }
+    .syntax-key { color: var(--ink-soft); font-weight: 650; }
+    .syntax-string { color: var(--string); }
+    :focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+    .toast { position: fixed; z-index: 40; left: 50%; bottom: 1.25rem; transform: translateX(-50%); display: flex; align-items: center; gap: .6rem; padding: .4rem .55rem .4rem .7rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--ink); box-shadow: var(--shadow); font-size: .7rem; }
+    .toast-undo { border: 0; background: transparent; color: var(--ember); font-size: .7rem; font-weight: 650; padding: .1rem .2rem; }
+    #binding-details { margin: 0 .4rem .25rem; border: 1px solid var(--inspector-rule); border-top: 0; border-end-start-radius: var(--radius-sm); border-end-end-radius: var(--radius-sm); background: var(--card); padding: var(--inspector-gutter); }
+    .detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .4rem; }
+    #detail-name { min-width: 0; overflow-wrap: anywhere; font: 650 .82rem/1.4 var(--mono); }
+    #detail-name:focus-visible { outline-offset: 2px; }
+    .detail-current { margin: .2rem 0 0; }
+    #detail-status { color: var(--ink-quiet); font-size: .61rem; font-weight: 500; }
+    #detail-value { margin: .2rem 0 0; color: var(--ink-soft); font: .75rem/1.4 var(--mono); overflow-wrap: anywhere; }
+    .detail-explanation { margin-top: .25rem; color: var(--ink-soft); font-size: .75rem; }
+    .detail-explanation code { color: var(--ink); font-family: var(--mono); }
+    .detail-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .detail-actions:not(:empty) { margin-top: .65rem; }
+    .vocabulary-dialog { width: min(36rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); padding: clamp(1rem, 3vw, 1.75rem); border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+    .vocabulary-dialog::backdrop { background: rgb(20 21 22 / 48%); }
+    #vocabulary-heading { overflow-wrap: anywhere; font: 650 1.1rem/1.4 var(--font); }
+    .binding-suggestions { flex: 1; min-height: 0; overflow: auto; padding: .65rem var(--inspector-gutter); border-top: 1px solid var(--inspector-rule); }
+    #suggestions-heading { font-size: .83rem; overflow-wrap: anywhere; }
+    .vocabulary-options { margin-top: .55rem; }
+    .binding-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .18rem .35rem; padding-block: .5rem; border-top: 1px solid var(--inspector-rule); }
+    .choice-name { display: grid; gap: .1rem; min-width: 0; color: var(--ink-soft); font-size: .65rem; font-weight: 550; overflow-wrap: anywhere; }
+    .choice-term { grid-row: 1; color: var(--ink); font: 650 .82rem/1.35 var(--mono); }
+    .choice-description { grid-column: 1 / -1; color: var(--ink-soft); font-size: .7rem; }
+    .choice-iri { grid-column: 1 / -1; width: fit-content; max-width: 100%; color: var(--ink-quiet); font: .65rem/1.45 var(--mono); overflow-wrap: anywhere; text-underline-offset: 2px; }
+    .choice-iri:hover { color: var(--ember); }
+    .choice-action { min-height: 1.65rem; padding-inline: .4rem; }
+    .choice-scope { margin-top: .2rem; color: var(--ink-soft); font-size: .68rem; overflow-wrap: anywhere; }
+    .assumption-entries { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .85rem; }
+    .assumption-entries button { max-width: 100%; font-family: var(--mono); overflow-wrap: anywhere; text-align: left; }
+    .vocabulary-batches { margin-top: 1rem; }
+    .vocabulary-batches > h3 { font-size: .78rem; }
+    .vocabulary-batch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; padding-block: .6rem; border-top: 1px solid var(--border); }
+    .vocabulary-batch:first-of-type { margin-top: .5rem; }
+    .vocabulary-mappings { min-width: 0; margin: 0; padding: 0; list-style: none; color: var(--ink-soft); font: .75rem/1.5 var(--mono); overflow-wrap: anywhere; }
+    @media (min-width: 56.001rem) {
+      .bindings-heading:has(.bindings-toggle[aria-expanded="false"]) { flex: 1; padding: 0; }
+      .bindings-toggle[aria-expanded="false"] { height: 100%; justify-content: flex-start; padding: .75rem 0; writing-mode: vertical-rl; }
+      .bindings-toggle[aria-expanded="false"] .bindings-arrow { order: -1; }
+      .bindings-heading:has(.bindings-toggle[aria-expanded="false"]) ~ .bindings-footer { display: none; }
+    }
+    @media (max-width: 56rem) {
+      :root { --code-height: clamp(17rem, 42dvh, 26rem); }
+      .workspace[data-output] { grid-template-columns: minmax(0, 1fr); }
+      .pane-splitter { display: none; }
+      .source-body { display: block; }
+      .bindings-sidebar { height: auto; border-left: 0; border-top: 1px solid var(--border); }
+      .property-list { max-height: 19rem; }
+      .pane-heading { column-gap: .4rem; }
+      .code-gutter { min-width: 1.75rem; }
+      .source-highlight, #source { padding-inline: .55rem; font-size: .8125rem; }
+    }
+    @container (max-width: 31rem) {
+      .graph-node { width: 9.25rem; }
+    }
+    @container (max-width: 24rem) {
+      .graph-node { width: 8rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M12 5.5 6.5 18M12 5.5 17.5 18M6.5 18h11" />
+            <circle cx="12" cy="5.5" r="2.4" />
+            <circle class="node-fill" cx="6.5" cy="18" r="2.4" />
+            <circle cx="17.5" cy="18" r="2.4" />
+          </svg>
+        </span>
+        <h1>Tripl playground</h1>
+      </div>
+      <div class="app-actions">
+        <div class="theme-toggle" role="group" aria-label="Theme">
+          <button type="button" data-theme-option="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-option="dark" aria-pressed="false">Dark</button>
+          <button type="button" data-theme-option="os" aria-pressed="true">OS</button>
+        </div>
+        <a class="app-link" id="draft-link" href="candidate-spec.html">Read the draft</a>
+      </div>
+    </header>
+    <section class="workspace" id="workspace" data-output>
+      <section class="pane" aria-labelledby="source-heading">
+        <div class="source-body">
+          <div class="source-editor">
+            <div class="pane-heading">
+              <h2 id="source-heading"><label for="source">Tripl source</label></h2>
+              <div class="pane-controls">
+                <button type="button" id="history-toggle" class="quiet-button" popovertarget="source-history">History</button>
+                <button type="button" id="demo-source" class="quiet-button" title="Stream a generated graph into the source. Shift-click to fill it instantly." aria-label="Generate and stream a demo graph">Demo</button>
+                <button type="button" id="copy-source" class="quiet-button">Copy</button>
+                <button type="button" id="output-toggle" class="quiet-button" aria-expanded="true" aria-controls="output">Hide preview</button>
+              </div>
+            </div>
+            <section class="source-history" id="source-history" aria-labelledby="history-heading" popover>
+              <div class="history-heading">
+                <h2 id="history-heading">Source history</h2>
+                <div class="pane-controls">
+                  <button type="button" id="history-undo" class="quiet-button" disabled>Undo</button>
+                  <button type="button" id="history-redo" class="quiet-button" disabled>Redo</button>
+                </div>
+              </div>
+              <ol class="history-list" id="history-list"></ol>
+            </section>
+            <div class="editor-wrap" id="editor-wrap" data-state="assumed">
+              <div id="line-numbers" class="code-gutter" aria-hidden="true"></div>
+              <div class="source-input">
+                <pre class="source-highlight" id="source-highlight" aria-hidden="true" hidden></pre>
+                <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="scope diagnostic">book123 title "The Great Gatsby"
+book123 creator author1
+author1 name "F. Scott Fitzgerald"
+book123 date "1925-04-10"
+</textarea>
+              </div>
+            </div>
+          </div>
+          <aside class="bindings-sidebar" aria-label="Bindings inspector">
+            <div class="bindings-heading">
+              <button type="button" class="bindings-toggle" id="bindings-toggle" aria-expanded="true" aria-controls="bindings-content">
+                <span>Bindings</span>
+                <span class="bindings-arrow" aria-hidden="true">›</span>
+              </button>
+              <button type="button" class="bindings-back" id="bindings-back" hidden>Back to bindings</button>
+            </div>
+            <div class="bindings-content" id="bindings-content">
+              <div class="property-list" id="property-list"></div>
+              <section id="binding-details" aria-labelledby="detail-name" hidden>
+                <h2 id="detail-name" tabindex="-1"></h2>
+                <p class="detail-explanation" id="detail-explanation" hidden></p>
+                <dl class="detail-current" id="detail-current">
+                  <dt id="detail-status"></dt>
+                  <dd id="detail-value"></dd>
+                </dl>
+                <div class="detail-actions" id="detail-actions"></div>
+              </section>
+              <section class="binding-suggestions" id="binding-suggestions" aria-labelledby="suggestions-heading" hidden>
+                <h2 id="suggestions-heading" tabindex="-1"></h2>
+                <p class="choice-scope" id="choice-scope" hidden></p>
+                <div class="vocabulary-options" id="vocabulary-options"></div>
+              </section>
+            </div>
+            <footer class="bindings-footer">
+              <button type="button" class="quiet-button bindings-review" id="bindings-review" aria-haspopup="dialog" hidden></button>
+            </footer>
+          </aside>
+        </div>
+        <div class="feedback">
+          <p id="diagnostic" role="status"></p>
+          <p id="scope">One triple per line. Use inline <code>@term</code> bindings.</p>
+        </div>
+      </section>
+      <div class="pane-splitter" id="pane-splitter" role="separator" aria-orientation="vertical" aria-label="Resize source and preview" aria-valuemin="20" aria-valuemax="80" aria-valuenow="62" tabindex="0"></div>
+      <section class="pane" id="output" aria-labelledby="output-heading">
+        <div class="pane-heading">
+          <h2 id="output-heading">Preview</h2>
+          <div class="pane-controls">
+            <div role="tablist" aria-label="Output format" class="tabs">
+              <button type="button" id="graph-tab" role="tab" aria-controls="graph-panel" aria-selected="true">Graph</button>
+              <button type="button" id="turtle-tab" role="tab" aria-controls="turtle-panel" aria-selected="false" tabindex="-1">Turtle</button>
+              <button type="button" id="rdf-tab" role="tab" aria-controls="rdf-panel" aria-selected="false" tabindex="-1" aria-label="RDF (N-Triples)">N-Triples</button>
+              <button type="button" id="jsonld-tab" role="tab" aria-controls="jsonld-panel" aria-selected="false" tabindex="-1">JSON-LD</button>
+            </div>
+            <button type="button" id="focus-output" class="quiet-button" aria-pressed="false" title="Hide the source pane and give the preview the full width">Focus</button>
+            <button type="button" id="expand-output" class="quiet-button" aria-pressed="false" aria-label="Toggle full screen preview">Full screen</button>
+            <button type="button" id="copy-output" class="quiet-button" title="Copy the active preview; the graph copies as N-Triples">Copy</button>
+          </div>
+        </div>
+        <div id="graph-panel" class="graph-panel" role="tabpanel" aria-labelledby="graph-tab" tabindex="0"><div class="graph-board" id="graph"></div></div>
+        <div id="turtle-panel" role="tabpanel" aria-labelledby="turtle-tab" tabindex="0" hidden><pre><code id="turtle"></code></pre></div>
+        <div id="rdf-panel" role="tabpanel" aria-labelledby="rdf-tab" tabindex="0" hidden><pre><code id="rdf"></code></pre></div>
+        <div id="jsonld-panel" role="tabpanel" aria-labelledby="jsonld-tab" tabindex="0" hidden><pre><code id="jsonld"></code></pre></div>
+        <div class="feedback"><p id="output-status" role="status"></p></div>
+      </section>
+    </section>
+    <dialog class="vocabulary-dialog" id="vocabulary-dialog" aria-labelledby="vocabulary-heading">
+      <div class="detail-heading">
+        <h2 id="vocabulary-heading" tabindex="-1" autofocus>Review assumptions</h2>
+        <form method="dialog"><button type="submit" class="quiet-button">Close</button></form>
+      </div>
+      <div class="assumption-entries" id="assumption-entries"></div>
+      <section class="vocabulary-batches" id="vocabulary-batches">
+        <h3>Apply a vocabulary across the document</h3>
+        <div id="batch-options"></div>
+      </section>
+    </dialog>
+    <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span><button type="button" id="toast-undo" class="toast-undo">Undo</button></div>
+  </main>
+  <script src="tripl-parser.js"></script>
+  <script src="tripl-demo.js"></script>
+  <script src="tripl-highlight.js"></script>
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('draft-link').href = 'candidate-spec.md';
+    }
+
+    const supportedVersion = '3';
+    const defaultBase = location.protocol === 'file:' ? 'https://example.com/' : `${location.origin}/`;
+    const vocabularyIcons = new Map([
+      ['Dublin Core', 'dublin-core.png'],
+      ['Schema.org', 'schema-org.png'],
+      ['FOAF', 'foaf.ico'],
+    ]);
+    const vocabularyOptions = new Map([
+      ['title', [['Dublin Core', 'http://purl.org/dc/elements/1.1/title']]],
+      ['creator', [['Dublin Core', 'http://purl.org/dc/elements/1.1/creator'], ['Schema.org', 'https://schema.org/creator']]],
+      ['name', [['FOAF', 'http://xmlns.com/foaf/0.1/name']]],
+      ['date', [['Dublin Core', 'http://purl.org/dc/elements/1.1/date']]],
+    ]);
+    const vocabularyPrefixes = new Map([
+      ['Dublin Core', ['dc', 'http://purl.org/dc/elements/1.1/']],
+      ['Schema.org', ['schema', 'https://schema.org/']],
+      ['FOAF', ['foaf', 'http://xmlns.com/foaf/0.1/']],
+    ]);
+    const termDescriptions = new Map([
+      ['http://purl.org/dc/elements/1.1/title', 'A name given to the resource.'],
+      ['http://purl.org/dc/elements/1.1/creator', 'An entity primarily responsible for making the resource.'],
+      ['https://schema.org/creator', 'The creator or author of this work.'],
+      ['http://xmlns.com/foaf/0.1/name', 'A name for the thing.'],
+      ['http://purl.org/dc/elements/1.1/date', 'A point or period of time in the resource lifecycle.'],
+    ]);
+    const { TriplError, readHeader, expand, groupTriples, turtle, jsonLd, httpIriPattern } = globalThis.TriplParser;
+
+    function vocabularyIconFile(iri) {
+      if (iri.startsWith('http://purl.org/dc/')) return 'dublin-core.png';
+      if (iri.startsWith('http://xmlns.com/foaf/')) return 'foaf.ico';
+      if (iri.startsWith('https://schema.org/')) return 'schema-org.png';
+      return null;
+    }
+
+    function definitionUrl(iri) {
+      return iri === 'http://xmlns.com/foaf/0.1/name'
+        ? 'https://xmlns.com/foaf/spec/#term_name'
+        : iri;
+    }
+
+    function definitionLink(iri) {
+      const link = document.createElement('a');
+      link.className = 'definition-link';
+      link.href = definitionUrl(iri);
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      link.title = `Open definition: ${iri}`;
+      link.setAttribute('aria-label', `Open definition ${iri}`);
+      const icon = vocabularyIconFile(iri);
+      if (icon) {
+        const image = document.createElement('img');
+        image.src = `vocabulary-icons/${icon}`;
+        image.alt = '';
+        link.append(image);
+      } else {
+        const glyph = document.createElement('span');
+        glyph.className = 'definition-glyph';
+        glyph.textContent = '↗';
+        link.append(glyph);
+      }
+      return link;
+    }
+
+    const graphBoard = document.getElementById('graph');
+    const graphPanel = document.getElementById('graph-panel');
+    let graphScale = 1;
+    let drawArrows = () => {};
+    let graphView = null;
+    new ResizeObserver(() => fitGraph()).observe(graphPanel);
+
+    function fitGraph() {
+      if (!graphPanel.clientWidth || !graphPanel.clientHeight) return;
+      if (!graphBoard.querySelector('.graph-node')) {
+        graphScale = 1;
+        graphBoard.style.transform = '';
+        return;
+      }
+      const width = graphBoard.offsetWidth;
+      const height = graphBoard.offsetHeight;
+      if (!width || !height) return;
+      const scale = Math.min(1, graphPanel.clientWidth / width, graphPanel.clientHeight / height);
+      graphScale = scale;
+      const x = Math.max(0, (graphPanel.clientWidth - width * scale) / 2);
+      const y = Math.max(0, (graphPanel.clientHeight - height * scale) / 2);
+      graphBoard.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+      drawArrows();
+    }
+
+    function relayoutGraph() {
+      if (!graphView) return;
+      showGraph(graphView.graph, graphView.base, graphView.aliases);
+      fitGraph();
+    }
+
+    function svgElement(name, attributes) {
+      const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+      return element;
+    }
+
+    function layoutGrid(items, links, panelWidth, panelHeight) {
+      const count = items.length;
+      const maxWidth = Math.max(...items.map(item => item.w));
+      const aspect = Math.max(0.55, Math.min(2.4, panelWidth / Math.max(1, panelHeight)));
+      const columns = Math.max(1, Math.round(Math.sqrt(count * aspect)));
+      const rows = Math.ceil(count / columns);
+      const degree = new Map(items.map(item => [item.iri, 0]));
+      for (const [a, b] of links) {
+        degree.set(a.iri, degree.get(a.iri) + 1);
+        degree.set(b.iri, degree.get(b.iri) + 1);
+      }
+      const ordered = [...items].sort((a, b) => (degree.get(b.iri) - degree.get(a.iri)) || (a.index - b.index));
+      const cells = [];
+      for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+          const dx = column - (columns - 1) / 2;
+          const dy = row - (rows - 1) / 2;
+          cells.push({ column, row, distance: dx * dx + dy * dy });
+        }
+      }
+      cells.sort((a, b) => a.distance - b.distance || a.row - b.row || a.column - b.column);
+      const slotItems = new Array(count);
+      ordered.forEach((item, slot) => {
+        item.slot = slot;
+        slotItems[slot] = item;
+      });
+      const edgeCost = () => {
+        let total = 0;
+        for (const [a, b] of links) {
+          const first = cells[a.slot];
+          const second = cells[b.slot];
+          const dx = first.column - second.column;
+          const dy = first.row - second.row;
+          total += dx * dx + dy * dy;
+        }
+        return total;
+      };
+      const swapSlots = (first, second) => {
+        const a = slotItems[first];
+        const b = slotItems[second];
+        slotItems[first] = b;
+        slotItems[second] = a;
+        a.slot = second;
+        b.slot = first;
+      };
+      let best = edgeCost();
+      if (count <= 80) {
+        for (let pass = 0; pass < 6; pass += 1) {
+          let improved = false;
+          for (let i = 0; i < count; i += 1) {
+            for (let j = i + 1; j < count; j += 1) {
+              swapSlots(i, j);
+              const next = edgeCost();
+              if (next + 1e-6 < best) {
+                best = next;
+                improved = true;
+              } else {
+                swapSlots(i, j);
+              }
+            }
+          }
+          if (!improved) break;
+        }
+      }
+      const gap = 24;
+      const margin = 26;
+      const cellWidth = maxWidth + gap;
+      const rowHeights = Array.from({ length: rows }, () => 0);
+      for (const item of items) rowHeights[cells[item.slot].row] = Math.max(rowHeights[cells[item.slot].row], item.h);
+      const rowTops = [];
+      let y = margin;
+      for (const height of rowHeights) {
+        rowTops.push(y);
+        y += height + gap;
+      }
+      for (const item of items) {
+        const cell = cells[item.slot];
+        item.left = margin + cell.column * cellWidth + (maxWidth - item.w) / 2;
+        item.top = rowTops[cell.row] + (rowHeights[cell.row] - item.h) / 2;
+      }
+      return {
+        width: margin * 2 + columns * maxWidth + gap * (columns - 1),
+        height: y - gap + margin,
+      };
+    }
+
+    function showGraph(graph, base, aliases) {
+      drawArrows = () => {};
+      graphBoard.removeAttribute('data-focus');
+      graphBoard.replaceChildren();
+      if (!graph.size) {
+        const empty = document.createElement('p');
+        empty.className = 'graph-empty';
+        empty.textContent = 'Write a triple to see it here.';
+        graphBoard.append(empty);
+        graphScale = 1;
+        graphBoard.style.transform = '';
+        return;
+      }
+      const labels = new Map([...aliases].map(([name, iri]) => [iri, name]));
+      const name = (iri) => iri.startsWith(base) && iri.length > base.length ? iri.slice(base.length) : iri.split(/[/#]/).filter(Boolean).at(-1);
+      const propertyName = (iri) => labels.get(iri) ?? name(iri);
+      const typeIri = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
+      const resources = new Map([...graph.keys()].map(iri => [iri, new Map()]));
+      for (const [subject, properties] of graph) {
+        for (const [predicate, objects] of properties) {
+          if (predicate === typeIri) continue;
+          for (const object of objects) {
+            if (!('@id' in object)) continue;
+            const target = object['@id'];
+            if (!resources.has(target)) resources.set(target, new Map());
+            const outgoing = resources.get(subject);
+            if (!outgoing.has(target)) outgoing.set(target, []);
+            outgoing.get(target).push(predicate);
+          }
+        }
+      }
+      const nodeList = [...resources.keys()];
+      const cards = new Map();
+      const nodeIndex = new Map();
+      const items = [];
+      for (const iri of nodeList) {
+        const index = nodeIndex.size;
+        nodeIndex.set(iri, index);
+        const card = document.createElement('article');
+        card.className = 'graph-node';
+        card.dataset.index = index;
+        card.addEventListener('pointerenter', () => setHighlight(index));
+        card.addEventListener('pointerleave', () => setHighlight());
+        card.addEventListener('focusin', () => setHighlight(index));
+        card.addEventListener('focusout', event => { if (!card.contains(event.relatedTarget)) setHighlight(); });
+        const heading = document.createElement('h3');
+        const headingName = document.createElement('span');
+        headingName.textContent = name(iri);
+        heading.title = iri;
+        heading.append(headingName);
+        for (const object of graph.get(iri)?.get(typeIri) ?? []) {
+          if (!('@id' in object)) continue;
+          const badge = document.createElement('span');
+          badge.className = 'graph-type';
+          badge.textContent = name(object['@id']);
+          badge.title = object['@id'];
+          heading.append(badge);
+        }
+        card.append(heading);
+        const fields = document.createElement('dl');
+        for (const [predicate, objects] of graph.get(iri) ?? []) {
+          if (predicate === typeIri) continue;
+          const literals = objects.filter(object => '@value' in object);
+          if (!literals.length) continue;
+          const term = document.createElement('dt');
+          const termName = document.createElement('span');
+          termName.textContent = propertyName(predicate);
+          term.title = predicate;
+          term.append(termName, definitionLink(predicate));
+          fields.append(term);
+          for (const object of literals) {
+            const value = document.createElement('dd');
+            value.textContent = object['@value'];
+            fields.append(value);
+          }
+        }
+        if (fields.childElementCount) card.append(fields);
+        const outgoing = resources.get(iri);
+        if (outgoing.size) {
+          const list = document.createElement('ul');
+          list.className = 'visually-hidden';
+          for (const [target, predicates] of outgoing) {
+            const link = document.createElement('li');
+            link.textContent = `${predicates.map(propertyName).join(', ')} → ${name(target)}`;
+            list.append(link);
+          }
+          card.append(list);
+        }
+        cards.set(iri, card);
+        items.push({ iri, card, w: 0, h: 0 });
+        graphBoard.append(card);
+      }
+      items.forEach((item, index) => {
+        item.index = index;
+        item.w = item.card.offsetWidth || 172;
+        item.h = item.card.offsetHeight || 120;
+      });
+      const itemByIri = new Map(items.map(item => [item.iri, item]));
+      const graphLinks = [];
+      for (const [from, targets] of resources) {
+        for (const to of targets.keys()) graphLinks.push([itemByIri.get(from), itemByIri.get(to)]);
+      }
+      const layout = layoutGrid(items, graphLinks, graphPanel.clientWidth || 900, graphPanel.clientHeight || 600);
+      for (const item of items) {
+        item.card.style.left = `${item.left}px`;
+        item.card.style.top = `${item.top}px`;
+      }
+      graphBoard.style.width = `${layout.width}px`;
+      graphBoard.style.height = `${layout.height}px`;
+
+      function setHighlight(index) {
+        if (index === undefined) {
+          graphBoard.removeAttribute('data-focus');
+          graphBoard.querySelectorAll('.is-active, .is-muted').forEach(element => element.classList.remove('is-active', 'is-muted'));
+          return;
+        }
+        const active = new Set([String(index)]);
+        graphBoard.setAttribute('data-focus', '');
+        for (const group of graphBoard.querySelectorAll('.graph-edge')) {
+          const on = group.dataset.from === String(index) || group.dataset.to === String(index);
+          group.classList.toggle('is-active', on);
+          group.classList.toggle('is-muted', !on);
+          if (on) { active.add(group.dataset.from); active.add(group.dataset.to); }
+        }
+        for (const node of graphBoard.querySelectorAll('.graph-node')) {
+          const on = active.has(node.dataset.index);
+          node.classList.toggle('is-active', on);
+          node.classList.toggle('is-muted', !on);
+        }
+      }
+      const layer = svgElement('svg', { class: 'graph-arrows', 'aria-hidden': 'true' });
+      graphBoard.prepend(layer);
+      drawArrows = () => {
+        const board = graphBoard.getBoundingClientRect();
+        if (!board.width) return;
+        const scale = graphScale || 1;
+        const box = (element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            left: (rect.left - board.left) / scale,
+            top: (rect.top - board.top) / scale,
+            right: (rect.right - board.left) / scale,
+            bottom: (rect.bottom - board.top) / scale,
+            width: rect.width / scale,
+            height: rect.height / scale,
+          };
+        };
+        const borderPoint = (rect, towardX, towardY) => {
+          const centerX = rect.left + rect.width / 2;
+          const centerY = rect.top + rect.height / 2;
+          const dx = towardX - centerX;
+          const dy = towardY - centerY;
+          if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return { x: centerX, y: centerY };
+          const horizontal = Math.abs(dx) < 0.001 ? Infinity : rect.width / 2 / Math.abs(dx);
+          const vertical = Math.abs(dy) < 0.001 ? Infinity : rect.height / 2 / Math.abs(dy);
+          const ratio = Math.min(horizontal, vertical);
+          return { x: centerX + dx * ratio, y: centerY + dy * ratio };
+        };
+        const marker = svgElement('marker', { id: 'graph-arrow', markerWidth: 7, markerHeight: 7, refX: 6, refY: 3.5, orient: 'auto' });
+        marker.append(svgElement('path', { d: 'M0 0 L7 3.5 L0 7 Z' }));
+        const elements = [marker];
+        const edgeCount = [...resources.values()].reduce((count, targets) => count + targets.size, 0);
+        layer.toggleAttribute('data-labels', edgeCount <= 14);
+        for (const [from, targets] of resources) {
+          const source = box(cards.get(from));
+          const sourceX = source.left + source.width / 2;
+          const sourceY = source.top + source.height / 2;
+          for (const [to, predicates] of targets) {
+            const target = box(cards.get(to));
+            const targetX = target.left + target.width / 2;
+            const targetY = target.top + target.height / 2;
+            const predicate = predicates[0];
+            const labelText = `${predicates.map(propertyName).join(', ')} ↗`;
+            const labelLink = svgElement('a', { href: definitionUrl(predicate), target: '_blank', rel: 'noreferrer', 'aria-label': `Open definition ${predicate}` });
+            let curve;
+            let labelX;
+            let labelY;
+            if (from === to) {
+              const edge = source.right;
+              curve = `M ${edge} ${sourceY - 14} C ${edge + 52} ${sourceY - 54}, ${edge + 52} ${sourceY + 54}, ${edge} ${sourceY + 14}`;
+              labelX = edge + 47;
+              labelY = sourceY + 3;
+            } else {
+              const start = borderPoint(source, targetX, targetY);
+              const end = borderPoint(target, sourceX, sourceY);
+              const dx = end.x - start.x;
+              const dy = end.y - start.y;
+              const distance = Math.hypot(dx, dy) || 1;
+              const normalX = -dy / distance;
+              const normalY = dx / distance;
+              const bend = Math.min(34, distance * 0.12);
+              curve = `M ${start.x} ${start.y} Q ${(start.x + end.x) / 2 + normalX * bend} ${(start.y + end.y) / 2 + normalY * bend} ${end.x} ${end.y}`;
+              labelX = (start.x + end.x) / 2 + normalX * 10;
+              labelY = (start.y + end.y) / 2 + normalY * 10 + 3;
+            }
+            const text = svgElement('text', { x: labelX, y: labelY, style: 'text-anchor: middle' });
+            text.textContent = labelText;
+            labelLink.append(text);
+            const group = svgElement('g', { class: 'graph-edge', 'data-from': nodeIndex.get(from), 'data-to': nodeIndex.get(to) });
+            const title = svgElement('title', {});
+            title.textContent = `${labelText.replace(' ↗', '')} → ${name(to)}`;
+            const path = svgElement('path', { d: curve, 'marker-end': 'url(#graph-arrow)' });
+            group.append(title, path, labelLink);
+            elements.push(group);
+          }
+        }
+        layer.replaceChildren(...elements);
+        if (graphBoard.hasAttribute('data-focus')) setHighlight(Number(graphBoard.dataset.focus));
+      };
+      drawArrows();
+    }
+
+    function showCode(id, value) {
+      const tokens = id === 'jsonld'
+        ? /("(?:\\.|[^"\\])*")([ \t]*:)?/g
+        : /(^@[a-z]+)|(<[^>\n]*>)|("(?:\\.|[^"\\])*")|(?:[A-Za-z][\w-]*)?:[\w.-]+/gm;
+      const fragment = document.createDocumentFragment();
+      let end = 0;
+      for (const token of value.matchAll(tokens)) {
+        const [text] = token;
+        const span = document.createElement('span');
+        const iri = /^(?:<|"https?:\/\/|(?:[A-Za-z][\w-]*)?:)/i.test(text);
+        const key = text.startsWith('@') || (id === 'jsonld' && token[2]);
+        span.className = iri ? 'syntax-iri' : key ? 'syntax-key' : 'syntax-string';
+        span.textContent = text;
+        fragment.append(value.slice(end, token.index), span);
+        end = token.index + text.length;
+      }
+      fragment.append(value.slice(end));
+      document.getElementById(id).replaceChildren(fragment);
+    }
+
+    const source = document.getElementById('source');
+    const sourceHighlight = document.getElementById('source-highlight');
+    const lineNumbers = document.getElementById('line-numbers');
+    const editorWrap = document.getElementById('editor-wrap');
+    const scope = document.getElementById('scope');
+    const diagnostic = document.getElementById('diagnostic');
+    const output = document.getElementById('output');
+    const outputToggle = document.getElementById('output-toggle');
+    const workspace = document.getElementById('workspace');
+    const splitter = document.getElementById('pane-splitter');
+    const focusOutput = document.getElementById('focus-output');
+    const expandOutput = document.getElementById('expand-output');
+    const outputStatus = document.getElementById('output-status');
+    const bindingsToggle = document.getElementById('bindings-toggle');
+    const bindingsBack = document.getElementById('bindings-back');
+    const bindingsReview = document.getElementById('bindings-review');
+    const propertyList = document.getElementById('property-list');
+    const copySource = document.getElementById('copy-source');
+    const copyOutput = document.getElementById('copy-output');
+    const demoSource = document.getElementById('demo-source');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const historyPanel = document.getElementById('source-history');
+    const historyList = document.getElementById('history-list');
+    const historyUndo = document.getElementById('history-undo');
+    const historyRedo = document.getElementById('history-redo');
+    const toast = document.getElementById('toast');
+    const toastText = document.getElementById('toast-text');
+    const toastUndo = document.getElementById('toast-undo');
+    const bindingDetails = document.getElementById('binding-details');
+    const detailName = document.getElementById('detail-name');
+    const detailExplanation = document.getElementById('detail-explanation');
+    const detailCurrent = document.getElementById('detail-current');
+    const detailValue = document.getElementById('detail-value');
+    const detailStatus = document.getElementById('detail-status');
+    const detailActions = document.getElementById('detail-actions');
+    const bindingSuggestions = document.getElementById('binding-suggestions');
+    const suggestionsHeading = document.getElementById('suggestions-heading');
+    const vocabularyDialog = document.getElementById('vocabulary-dialog');
+    const vocabularyChoices = document.getElementById('vocabulary-options');
+    const choiceScope = document.getElementById('choice-scope');
+    const assumptionEntries = document.getElementById('assumption-entries');
+    const vocabularyBatches = document.getElementById('vocabulary-batches');
+    const batchOptions = document.getElementById('batch-options');
+
+    let header = null;
+    let currentAliases = new Map();
+    let currentPrefixes = new Map();
+    let predicateOccurrences = new Map();
+    let currentAssumptions = new Map();
+    let currentUses = new Map();
+    const openedVocabularyHints = new Set();
+    let outputs = { nt: '', turtle: '', rdf: '', jsonld: '' };
+    let lastValidCount = null;
+    let toastTimer = null;
+    let activeProperty = null;
+    let vocabularySubject = null;
+    const propertyButtons = new Map();
+    let sourcePropertyRanges = [];
+    let composingSource = false;
+    const historyLimit = 100;
+    const sourceHistory = [{ ...readSourceState(), label: 'Opened document' }];
+    const typingInputTypes = new Set(['insertText', 'deleteContentBackward', 'deleteContentForward', 'insertCompositionText']);
+    let historyIndex = 0;
+    let beforeInputState = null;
+    let typingGroup = null;
+
+    function readSourceState() {
+      return {
+        value: source.value,
+        start: source.selectionStart,
+        end: source.selectionEnd,
+        direction: source.selectionDirection,
+      };
+    }
+
+    function syncSourceScroll() {
+      lineNumbers.scrollTop = source.scrollTop;
+      sourceHighlight.scrollTop = source.scrollTop;
+      sourceHighlight.scrollLeft = source.scrollLeft;
+    }
+
+    function sizeSourceHighlight() {
+      sourceHighlight.style.width = source.clientWidth + 'px';
+      sourceHighlight.style.height = source.clientHeight + 'px';
+      syncSourceScroll();
+    }
+
+    function renderSourceHighlight() {
+      if (!globalThis.TriplHighlight) return;
+      const fragment = document.createDocumentFragment();
+      const ranges = [];
+      let offset = 0;
+      for (const { kind, text } of TriplHighlight.tokenize(source.value)) {
+        const start = offset;
+        offset += text.length;
+        if (kind === 'predicate' || (kind === 'directive' && (text === '@tripl' || text === '@base'))) {
+          ranges.push({ start, name: text });
+        }
+        if (kind === 'plain') {
+          fragment.append(text);
+          continue;
+        }
+        const span = document.createElement('span');
+        span.className = 'syntax-' + kind;
+        span.textContent = text;
+        fragment.append(span);
+      }
+      if (!source.value || source.value.endsWith('\n')) fragment.append('\u200b');
+      sourcePropertyRanges = ranges;
+      sourceHighlight.replaceChildren(fragment);
+      sourceHighlight.hidden = false;
+      source.dataset.highlighted = '';
+      sizeSourceHighlight();
+    }
+
+    function restoreSourceState(state) {
+      source.value = state.value;
+      source.setSelectionRange(state.start, state.end, state.direction);
+    }
+
+    function renderSourceHistory() {
+      historyUndo.disabled = historyIndex === 0;
+      historyRedo.disabled = historyIndex === sourceHistory.length - 1;
+      const rows = document.createDocumentFragment();
+      sourceHistory.forEach(({ label }, index) => {
+        const row = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'history-state';
+        button.toggleAttribute('data-future', index > historyIndex);
+        button.textContent = label;
+        if (index === historyIndex) {
+          button.setAttribute('aria-current', 'step');
+          const current = document.createElement('span');
+          current.className = 'history-current';
+          current.textContent = 'Current';
+          button.append(current);
+        }
+        button.addEventListener('click', () => {
+          if (goToSourceHistory(index)) historyList.querySelector('[aria-current="step"]').focus({ preventScroll: true });
+        });
+        row.append(button);
+        rows.append(row);
+      });
+      historyList.replaceChildren(rows);
+    }
+
+    function recordSourceChange(before, label, inputType = '') {
+      const after = readSourceState();
+      if (before.value === after.value) return;
+      const current = sourceHistory[historyIndex];
+      const now = performance.now();
+      const merge = typingGroup?.type === inputType &&
+        (inputType === 'insertCompositionText' ||
+          (now - typingGroup.time < 800 && before.start === before.end && before.start === current.start && before.end === current.end));
+      if (merge) {
+        sourceHistory[historyIndex] = { ...after, label };
+      } else {
+        sourceHistory[historyIndex] = { ...before, label: current.label };
+        sourceHistory.splice(historyIndex + 1, sourceHistory.length - historyIndex - 1, { ...after, label });
+        if (sourceHistory.length > historyLimit + 1) sourceHistory.shift();
+        historyIndex = sourceHistory.length - 1;
+      }
+      typingGroup = typingInputTypes.has(inputType) ? { type: inputType, time: now } : null;
+      toast.hidden = true;
+      if (historyPanel.matches(':popover-open')) renderSourceHistory();
+    }
+
+    function editSource(value, label) {
+      const before = readSourceState();
+      source.value = value;
+      recordSourceChange(before, label);
+      refresh();
+    }
+
+    function goToSourceHistory(index) {
+      abortDemo();
+      if (index < 0 || index >= sourceHistory.length || index === historyIndex) return false;
+      historyIndex = index;
+      typingGroup = null;
+      beforeInputState = null;
+      restoreSourceState(sourceHistory[index]);
+      toast.hidden = true;
+      refresh();
+      if (historyPanel.matches(':popover-open')) {
+        renderSourceHistory();
+        historyList.querySelector('[aria-current="step"]').scrollIntoView({ block: 'nearest' });
+      }
+      return true;
+    }
+
+    function lineStart(lines, index) {
+      return lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+    }
+
+    function termLine(alias) {
+      return source.value.split('\n').findIndex(raw => {
+        const match = raw.trim().match(/^@term[ \t]+([^ \t]+)/);
+        return match && match[1] === alias;
+      });
+    }
+
+    function showToast(text, canUndo = false) {
+      toastText.textContent = text;
+      toast.hidden = false;
+      toastUndo.hidden = !canUndo;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
+    }
+
+    function focusBase(selectHost = false) {
+      if (!header?.baseLine) return;
+      const lines = source.value.split('\n');
+      const index = header.baseLine.number - 1;
+      const start = lineStart(lines, index) + lines[index].lastIndexOf(header.base);
+      const selection = selectHost ? header.base.match(httpIriPattern)[1] : header.base;
+      const offset = selectHost ? header.base.indexOf('://') + 3 : 0;
+      source.focus();
+      source.setSelectionRange(start + offset, start + offset + selection.length);
+    }
+
+    function pinAlias(alias, iri, vocabulary) {
+      const lines = source.value.split('\n');
+      const index = termLine(alias);
+      if (index >= 0) {
+        const indent = lines[index].match(/^[ \t]*/)[0];
+        lines[index] = `${indent}@term ${alias} <${iri}>`;
+      } else {
+        const insert = header?.baseLine?.number ?? header?.versionLine?.number ?? 0;
+        lines.splice(insert, 0, `@term ${alias} <${iri}>`);
+      }
+      editSource(lines.join('\n'), `Set ${alias} to ${vocabulary}`);
+    }
+
+    function vocabularyBindingPlan(vocabulary, terms) {
+      const [preferred, namespace] = vocabularyPrefixes.get(vocabulary);
+      const existing = [...currentPrefixes].find(([, iri]) => iri === namespace)?.[0];
+      let prefix = existing ?? preferred;
+      for (let suffix = 2; !existing && currentPrefixes.has(prefix); suffix += 1) prefix = preferred + suffix;
+      const mappings = terms.map(([name, iri]) => ({
+        name,
+        qualified: `${prefix}:${iri.slice(namespace.length)}`,
+      }));
+      return {
+        mappings,
+        declaration: existing ? null : `@prefix ${prefix} <${namespace}>`,
+      };
+    }
+
+    function applyVocabularyBindings({ mappings, declaration }, label) {
+      const lines = source.value.split('\n');
+      for (const { name, qualified } of mappings) {
+        for (const { number, start, end } of predicateOccurrences.get(name)) {
+          const line = lines[number - 1];
+          lines[number - 1] = line.slice(0, start) + qualified + line.slice(end);
+        }
+        if (activeProperty === name) activeProperty = qualified;
+      }
+      if (declaration) {
+        const insert = header.baseLine?.number ?? header.versionLine?.number ?? 0;
+        lines.splice(insert, 0, declaration);
+      }
+      editSource(lines.join('\n'), label);
+    }
+
+    function unsetAlias(alias) {
+      const lines = source.value.split('\n');
+      const kept = lines.filter(raw => {
+        const match = raw.trim().match(/^@term[ \t]+([^ \t]+)/);
+        return !(match && match[1] === alias);
+      });
+      if (kept.length === lines.length) return;
+      editSource(kept.join('\n'), `Unset ${alias}`);
+    }
+
+    function insertVersion() {
+      const lines = source.value.split('\n');
+      if (lines.some(raw => /^@tripl(?:[ \t]|$)/.test(raw.trim()))) return;
+      lines.splice(0, 0, '@tripl 3');
+      editSource(lines.join('\n'), 'Declare Tripl version');
+      (activeProperty === '@tripl' ? detailName : propertyButtons.get('@tripl'))?.focus({ preventScroll: true });
+      showToast('@tripl 3 declared', true);
+    }
+
+    function addBase() {
+      if (!header?.baseLine) {
+        const lines = source.value.split('\n');
+        const index = header?.versionLine?.number ?? 0;
+        lines.splice(index, 0, `@base ${defaultBase}`);
+        editSource(lines.join('\n'), 'Declare base');
+        showToast('@base declared', true);
+      }
+      focusBase(true);
+    }
+
+    async function copyText(text, button) {
+      let copied = false;
+      if (navigator.clipboard?.writeText) {
+        try {
+          await Promise.race([
+            navigator.clipboard.writeText(text),
+            new Promise((resolve, reject) => setTimeout(() => reject(new Error('Clipboard timeout')), 800)),
+          ]);
+          copied = true;
+        } catch {}
+      }
+      if (!copied) {
+        const helper = document.createElement('textarea');
+        helper.value = text;
+        helper.setAttribute('readonly', '');
+        helper.style.cssText = 'position: fixed; top: -1000px; opacity: 0;';
+        document.body.append(helper);
+        helper.select();
+        try { copied = document.execCommand('copy'); } catch {}
+        helper.remove();
+      }
+      if (!button) {
+        showToast(copied ? 'Copied' : 'Copy failed');
+        return;
+      }
+      button.dataset.label ??= button.textContent;
+      button.textContent = copied ? 'Copied' : 'Copy failed';
+      button.toggleAttribute('data-copied', copied);
+      clearTimeout(button.copyTimer);
+      button.copyTimer = setTimeout(() => {
+        button.textContent = button.dataset.label;
+        button.removeAttribute('data-copied');
+      }, 1200);
+    }
+
+    let demoTimer = null;
+    let demoBeforeState = null;
+
+    function resetDemoButton() {
+      demoSource.textContent = 'Demo';
+      demoSource.removeAttribute('aria-pressed');
+      demoSource.setAttribute('aria-label', 'Generate and stream a demo graph');
+    }
+
+    function endDemo(message = '') {
+      if (demoTimer !== null) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+      }
+      if (demoBeforeState) {
+        const before = demoBeforeState;
+        demoBeforeState = null;
+        recordSourceChange(before, 'Generated demo graph');
+      }
+      resetDemoButton();
+      if (message) showToast(message);
+    }
+
+    function abortDemo() {
+      if (demoTimer === null) return;
+      clearInterval(demoTimer);
+      demoTimer = null;
+      demoBeforeState = null;
+      resetDemoButton();
+    }
+
+    function randomDemoSeed() {
+      return (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    }
+
+    function streamDemo() {
+      if (!globalThis.TriplDemo) {
+        showToast('Demo data did not load');
+        return;
+      }
+      const demo = TriplDemo.generate({ seed: randomDemoSeed() });
+      selectTab(document.getElementById('graph-tab'));
+      demoBeforeState = readSourceState();
+      demoSource.textContent = 'Stop demo';
+      demoSource.setAttribute('aria-pressed', 'true');
+      demoSource.setAttribute('aria-label', 'Stop the demo stream');
+      source.value = demo.headerLines.join('\n') + '\n';
+      source.setSelectionRange(source.value.length, source.value.length);
+      refresh();
+      let index = 0;
+      demoTimer = setInterval(() => {
+        if (index >= demo.lines.length) {
+          endDemo(`Demo complete · ${demo.lines.length} triples`);
+          return;
+        }
+        source.value += `${demo.lines[index++]}\n`;
+        source.setSelectionRange(source.value.length, source.value.length);
+        refresh();
+        source.scrollTop = source.scrollHeight;
+        syncSourceScroll();
+      }, 140);
+    }
+
+    function fillDemo() {
+      if (!globalThis.TriplDemo) {
+        showToast('Demo data did not load');
+        return;
+      }
+      abortDemo();
+      const demo = TriplDemo.generate({ seed: randomDemoSeed() });
+      selectTab(document.getElementById('graph-tab'));
+      editSource(`${demo.source}\n`, 'Generate demo graph');
+      showToast(`Generated ${demo.lines.length} triples`);
+    }
+
+    demoSource.addEventListener('click', event => {
+      if (demoTimer !== null) {
+        endDemo();
+        return;
+      }
+      if (event.shiftKey || reducedMotion.matches) fillDemo();
+      else streamDemo();
+    });
+
+    function detailAction(label, action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'quiet-button';
+      button.textContent = label;
+      button.addEventListener('click', action);
+      return button;
+    }
+
+    function vocabularyChoice(name, iri, term, current, action) {
+      const choice = document.createElement('article');
+      choice.className = 'binding-choice';
+      const heading = document.createElement('h3');
+      heading.className = 'choice-name';
+      if (term) {
+        const preview = document.createElement('code');
+        preview.className = 'choice-term';
+        preview.textContent = term;
+        heading.append(preview);
+      }
+      heading.append(name === 'Your own' ? 'Local identifier' : name);
+      choice.append(heading);
+      if (current) {
+        const status = document.createElement('span');
+        status.className = 'property-state';
+        status.textContent = 'In use';
+        choice.append(status);
+      } else {
+        const useLocal = name === 'Your own';
+        const button = detailAction(useLocal ? 'Keep local' : 'Use', action);
+        if (!useLocal) button.setAttribute('aria-label', `Use ${name}`);
+        button.classList.add('choice-action');
+        choice.append(button);
+      }
+      const description = termDescriptions.get(iri);
+      if (description) {
+        const text = document.createElement('p');
+        text.className = 'choice-description';
+        text.textContent = description;
+        choice.append(text);
+      }
+      const identifier = document.createElement('a');
+      identifier.className = 'choice-iri';
+      identifier.href = definitionUrl(iri);
+      identifier.target = '_blank';
+      identifier.rel = 'noreferrer';
+      identifier.textContent = iri;
+      choice.append(identifier);
+      return choice;
+    }
+
+    function updateVocabularyHint(button, name) {
+      const unopened = !openedVocabularyHints.has(name);
+      const options = vocabularyOptions.get(name);
+      const count = options.length;
+      const label = count === 1 ? 'Match found' : `${count} matches found`;
+      button.toggleAttribute('data-unopened', unopened);
+      button.title = options.map(([vocabulary]) => vocabulary).join(' · ');
+      button.setAttribute('aria-label', `${label} for ${name}${unopened ? ', new' : ''}`);
+    }
+
+    function renderVocabularyView() {
+      const showing = vocabularySubject !== null;
+      bindingsToggle.hidden = showing;
+      bindingsBack.hidden = !showing;
+      propertyList.hidden = showing;
+      bindingSuggestions.hidden = !showing;
+      updateBindingsVisibility();
+      if (!showing) return;
+
+      const { name } = vocabularySubject;
+      suggestionsHeading.textContent = `Suggestions for ${name}`;
+      renderVocabularyChoices(name, header.base + name, currentAliases.get(name));
+    }
+
+    function openVocabularyView(name, trigger) {
+      vocabularySubject = { name, trigger };
+      const hint = propertyButtons.get(name).parentElement.querySelector('.property-hint');
+      if (hint) {
+        openedVocabularyHints.add(name);
+        updateVocabularyHint(hint, name);
+      }
+      renderVocabularyView();
+      bindingSuggestions.scrollTop = 0;
+      suggestionsHeading.focus();
+    }
+
+    function closeVocabularyView(restoreFocus = false) {
+      if (!vocabularySubject) return;
+      const { name, trigger } = vocabularySubject;
+      vocabularySubject = null;
+      renderVocabularyView();
+      if (!restoreFocus) return;
+      const target = trigger.isConnected ? trigger : propertyButtons.get(name);
+      (target?.getClientRects().length ? target : bindingsToggle).focus();
+    }
+
+    function renderVocabularyChoices(name, assumed, previous) {
+      const options = new Map(vocabularyOptions.get(name) ?? []);
+      options.set('Your own', assumed);
+      if (previous && ![...options.values()].includes(previous)) options.set('Current binding', previous);
+      const count = predicateOccurrences.get(name)?.length ?? 0;
+      choiceScope.hidden = count < 2;
+      choiceScope.textContent = `Applies to all ${count} uses of ${name}.`;
+      vocabularyChoices.replaceChildren(...[...options].map(([vocabulary, iri]) => {
+        const plan = vocabularyPrefixes.has(vocabulary) && count ? vocabularyBindingPlan(vocabulary, [[name, iri]]) : null;
+        const term = plan?.mappings[0].qualified;
+        return vocabularyChoice(vocabulary, iri, term, iri === previous && !plan, () => {
+          closeVocabularyView();
+          activeProperty = name;
+          if (plan) {
+            applyVocabularyBindings(plan, `Qualify ${name} as ${term}`);
+          } else {
+            pinAlias(name, iri, vocabulary);
+          }
+          focusBindingDetail();
+          showToast(`${name} → ${vocabulary}`, true);
+        });
+      }));
+    }
+
+    function assumptionNames() {
+      const names = [...currentAssumptions.keys()];
+      if (!header.baseLine) names.unshift('@base');
+      if (!header.versionLine) names.unshift('@tripl');
+      return names;
+    }
+
+    function openAssumptionsReview() {
+      assumptionEntries.replaceChildren(...assumptionNames().map(name => detailAction(name, () => {
+        vocabularyDialog.close();
+        bindingsPreference = true;
+        updateBindingsVisibility();
+        selectBindingProperty(name);
+        focusBindingDetail();
+      })));
+      const matchesByVocabulary = new Map();
+      for (const [name, { options }] of currentAssumptions) {
+        for (const [vocabulary, iri] of options) {
+          if (!matchesByVocabulary.has(vocabulary)) matchesByVocabulary.set(vocabulary, []);
+          matchesByVocabulary.get(vocabulary).push([name, iri]);
+        }
+      }
+      batchOptions.replaceChildren(...[...matchesByVocabulary].map(([vocabulary, terms]) =>
+        vocabularyBatch(vocabulary, vocabularyBindingPlan(vocabulary, terms))
+      ));
+      vocabularyBatches.hidden = matchesByVocabulary.size === 0;
+      vocabularyDialog.showModal();
+    }
+
+    function vocabularyBatch(vocabulary, plan) {
+      const batch = document.createElement('div');
+      batch.className = 'vocabulary-batch';
+      const preview = document.createElement('ul');
+      preview.className = 'vocabulary-mappings';
+      preview.setAttribute('role', 'list');
+      for (const { name, qualified } of plan.mappings) {
+        const mapping = document.createElement('li');
+        mapping.textContent = `${name} → ${qualified}`;
+        preview.append(mapping);
+      }
+      const count = plan.mappings.length;
+      const scope = `${count} ${count === 1 ? 'term' : 'terms'}`;
+      const apply = detailAction(`Use ${vocabulary} for ${scope}`, () => {
+        vocabularyDialog.close();
+        const label = `Apply ${vocabulary} to ${scope}`;
+        applyVocabularyBindings(plan, label);
+        (bindingsReview.hidden ? bindingsToggle : bindingsReview).focus({ preventScroll: true });
+        showToast(`Applied ${vocabulary} to ${scope}`, true);
+      });
+      batch.append(preview, apply);
+      return batch;
+    }
+
+    function renderBindingDetails() {
+      for (const [name, button] of propertyButtons) {
+        const expanded = name === activeProperty;
+        const panel = button.parentElement.nextElementSibling;
+        button.setAttribute('aria-expanded', String(expanded));
+        panel.hidden = !expanded;
+        if (expanded && bindingDetails.parentElement !== panel) panel.append(bindingDetails);
+      }
+      bindingDetails.hidden = activeProperty === null;
+      if (bindingDetails.hidden) return;
+
+      const name = activeProperty;
+      detailCurrent.hidden = name === '@tripl';
+      detailExplanation.hidden = name !== '@tripl';
+      detailActions.replaceChildren();
+      if (name === '@tripl') {
+        detailName.textContent = 'Tripl version';
+        const directive = document.createElement('code');
+        directive.textContent = '@tripl 3';
+        if (header.versionLine) {
+          detailExplanation.replaceChildren(directive, ' sets the version in your source.');
+        } else {
+          detailExplanation.replaceChildren('This document uses version 3 by default. Add ', directive, ' to make that explicit in the source.');
+          detailActions.append(detailAction('Add declaration', insertVersion));
+        }
+        return;
+      }
+      if (name === '@base') {
+        detailName.textContent = 'Base URL';
+        const base = header.base;
+        detailStatus.textContent = header.baseLine ? 'Set' : 'Assumed';
+        detailValue.textContent = base;
+        detailActions.append(
+          header.baseLine ? detailAction('Edit base', () => focusBase()) : detailAction('Declare base', addBase),
+          detailAction('Copy base', () => copyText(base)),
+        );
+        return;
+      }
+
+      const previous = currentAliases.get(name);
+      const assumed = header.base + name;
+      const uses = currentUses.get(name) ?? 0;
+      const vocabulary = [...vocabularyPrefixes].find(([, [, namespace]]) => previous?.startsWith(namespace))?.[0];
+      detailName.textContent = 'Current binding';
+      detailStatus.textContent = `${vocabulary ?? (previous ? 'Set' : 'Assumed')} · ${uses} ${uses === 1 ? 'use' : 'uses'}`;
+      detailValue.textContent = previous ?? assumed;
+      if (name.includes(':')) return;
+      if (!previous && !vocabularyOptions.has(name)) {
+        detailActions.append(detailAction('Keep local', () => {
+          pinAlias(name, assumed, 'Your own');
+          focusBindingDetail();
+          showToast(`${name} set to its local identifier`, true);
+        }));
+        return;
+      }
+      const choose = detailAction(vocabularyOptions.has(name) ? 'Compare terms' : 'Review local binding', event => {
+        openVocabularyView(name, event.currentTarget);
+      });
+      detailActions.append(choose);
+      if (previous) {
+        detailActions.append(detailAction('Unset binding', () => {
+          unsetAlias(name);
+          focusBindingDetail();
+          showToast(`${name} returned to assumed`, true);
+        }));
+      }
+    }
+
+    function focusBindingDetail() {
+      const target = bindingDetails.hidden ? bindingsToggle : detailName;
+      if (target.getClientRects().length) target.focus();
+      else source.focus();
+    }
+
+    function selectBindingProperty(name) {
+      closeVocabularyView();
+      if (activeProperty === name) return;
+      activeProperty = name;
+      renderBindingDetails();
+    }
+
+    function revealSelectedProperty() {
+      const field = propertyButtons.get(activeProperty);
+      if (!field?.getClientRects().length) return;
+      const row = field.getBoundingClientRect();
+      const list = propertyList.getBoundingClientRect();
+      if (row.top < list.top) propertyList.scrollTop += row.top - list.top;
+      else if (row.bottom > list.bottom) propertyList.scrollTop += row.bottom - list.bottom;
+    }
+
+    function closeBindingDetails() {
+      const field = propertyButtons.get(activeProperty);
+      selectBindingProperty(null);
+      field?.focus();
+    }
+
+    function renderGutter(issue = null) {
+      const lines = source.value.split('\n');
+      const fragment = document.createDocumentFragment();
+      for (const [index] of lines.entries()) {
+        const row = document.createElement('div');
+        row.className = 'gutter-row';
+        const number = document.createElement('span');
+        number.textContent = index + 1;
+        row.append(number);
+        if (issue?.line === index + 1) {
+          row.dataset.error = '';
+          const mark = document.createElement('span');
+          mark.className = 'gutter-error';
+          mark.textContent = '!';
+          row.append(mark);
+        }
+        fragment.append(row);
+      }
+      lineNumbers.replaceChildren(fragment);
+      lineNumbers.scrollTop = source.scrollTop;
+    }
+
+    function propertyField(name, value, assumed) {
+      const item = document.createElement('div');
+      const row = document.createElement('div');
+      row.className = 'property-row';
+      const panel = document.createElement('div');
+      panel.id = `binding-panel-${name}`;
+      panel.hidden = true;
+      item.append(row, panel);
+
+      const field = document.createElement('button');
+      field.className = 'property-field';
+      field.type = 'button';
+      field.setAttribute('aria-controls', panel.id);
+      field.addEventListener('click', () => {
+        selectBindingProperty(activeProperty === name ? null : name);
+      });
+
+      const disclosure = document.createElement('span');
+      disclosure.className = 'property-disclosure';
+      disclosure.setAttribute('aria-hidden', 'true');
+      disclosure.textContent = '›';
+      const label = document.createElement('span');
+      label.className = 'property-name';
+      label.textContent = name;
+      field.append(disclosure, label);
+      if (name.startsWith('@')) {
+        field.dataset.directive = '';
+        const current = document.createElement('span');
+        current.className = 'property-value';
+        current.textContent = value.replace(/^https?:\/\//, '');
+        field.append(current);
+      }
+      row.append(field);
+      propertyButtons.set(name, field);
+
+      const matches = assumed ? vocabularyOptions.get(name)?.length ?? 0 : 0;
+      let action;
+      if (name === '@tripl') {
+        if (assumed) action = detailAction('Declare', insertVersion);
+      } else if (name === '@base') {
+        action = assumed ? detailAction('Declare', addBase) : detailAction('Edit', () => focusBase());
+      } else if (matches) {
+        const label = matches === 1 ? 'Match found' : `${matches} matches found`;
+        action = detailAction(label, event => openVocabularyView(name, event.currentTarget));
+        const mark = document.createElement('span');
+        mark.className = 'match-found-icon';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.append(document.createElement('span'));
+        action.prepend(mark);
+        action.classList.add('property-hint');
+        action.setAttribute('aria-controls', 'binding-suggestions');
+        updateVocabularyHint(action, name);
+      }
+      if (action) {
+        action.classList.add('property-action');
+        if (!matches) action.setAttribute('aria-label', `${action.textContent} ${name}`);
+        row.append(action);
+      }
+      return item;
+    }
+
+    function renderBindings(aliases = new Map(), assumptions = null) {
+      propertyButtons.clear();
+      currentAssumptions = assumptions ?? new Map();
+      if (!header) {
+        const message = document.createElement('p');
+        message.className = 'property-empty';
+        message.textContent = 'Resolve the source error to inspect bindings.';
+        propertyList.replaceChildren(message);
+      } else {
+        const directives = document.createElement('div');
+        directives.className = 'property-group';
+        directives.append(
+          propertyField('@tripl', '3', !header.versionLine),
+          propertyField('@base', header.base, !header.baseLine),
+        );
+        const predicates = document.createElement('div');
+        predicates.className = 'property-group';
+        for (const alias of new Set([...currentUses.keys(), ...aliases.keys()])) {
+          const iri = aliases.get(alias) ?? currentAssumptions.get(alias)?.assumedIri;
+          if (iri) predicates.append(propertyField(alias, iri, !aliases.has(alias)));
+        }
+        propertyList.replaceChildren(directives, predicates);
+      }
+      if (!propertyButtons.has(activeProperty)) activeProperty = null;
+      if (vocabularySubject && !propertyButtons.has(vocabularySubject.name)) vocabularySubject = null;
+      const count = assumptions ? assumptionNames().length : 0;
+      bindingsReview.hidden = count === 0;
+      bindingsReview.textContent = `${count} ${count === 1 ? 'assumption' : 'assumptions'}`;
+      renderBindingDetails();
+      renderVocabularyView();
+    }
+
+    function refresh() {
+      renderSourceHighlight();
+      header = null;
+      try {
+        header = readHeader(source.value, { supportedVersion, defaultBase });
+        const { triples, aliases, prefixes, qualified, occurrences, assumedPredicates, uses } = expand(header, { vocabularyOptions });
+        currentAliases = new Map([...aliases, ...qualified]);
+        currentPrefixes = prefixes;
+        predicateOccurrences = occurrences;
+        currentUses = uses;
+        const assumptions = [];
+        if (!header.versionLine) assumptions.push({ kind: 'version' });
+        if (!header.baseLine) assumptions.push({ kind: 'base' });
+        for (const info of assumedPredicates.values()) assumptions.push({ kind: 'predicate', ...info });
+        renderGutter();
+        renderBindings(currentAliases, assumedPredicates);
+        const graph = groupTriples(triples);
+        const rows = [...triples.keys()];
+        outputs = {
+          nt: rows.map(row => `${row} .`).join('\n'),
+          turtle: turtle(graph, header.base),
+          jsonld: jsonLd(graph, header.base, aliases),
+        };
+        outputs.rdf = outputs.nt;
+        graphView = { graph, base: header.base, aliases: currentAliases };
+        showGraph(graph, header.base, currentAliases);
+        fitGraph();
+        showCode('turtle', outputs.turtle);
+        showCode('rdf', outputs.rdf);
+        showCode('jsonld', outputs.jsonld);
+        lastValidCount = `${triples.size} ${triples.size === 1 ? 'triple' : 'triples'}`;
+        outputStatus.textContent = assumptions.length
+          ? `Tentative · ${lastValidCount} · ${assumptions.length} ${assumptions.length === 1 ? 'assumption' : 'assumptions'}`
+          : lastValidCount;
+        outputStatus.dataset.state = assumptions.length ? 'tentative' : '';
+        source.removeAttribute('aria-invalid');
+        editorWrap.dataset.state = assumptions.length ? 'assumed' : '';
+        diagnostic.removeAttribute('data-error');
+        diagnostic.textContent = '';
+        scope.hidden = false;
+        copyOutput.disabled = !outputs.nt;
+        lineNumbers.scrollTop = source.scrollTop;
+      } catch (error) {
+        if (!(error instanceof TriplError)) throw error;
+        renderBindings();
+        renderGutter(error);
+        source.setAttribute('aria-invalid', 'true');
+        editorWrap.dataset.state = 'error';
+        diagnostic.setAttribute('data-error', '');
+        diagnostic.textContent = `Line ${error.line}. ${error.message}`;
+        scope.hidden = true;
+        outputStatus.textContent = lastValidCount ? `Last valid output · ${lastValidCount}` : 'Output appears when the document is valid.';
+        outputStatus.dataset.state = lastValidCount ? 'stale' : 'empty';
+        copyOutput.disabled = !outputs.nt;
+      }
+    }
+
+    const narrowLayout = matchMedia('(max-width: 56rem)');
+    let bindingsPreference = null;
+    function updateBindingsVisibility() {
+      const expanded = vocabularySubject !== null || (bindingsPreference ?? !narrowLayout.matches);
+      bindingsToggle.setAttribute('aria-expanded', String(expanded));
+    }
+    bindingsToggle.addEventListener('click', () => {
+      bindingsPreference = bindingsToggle.getAttribute('aria-expanded') !== 'true';
+      updateBindingsVisibility();
+      if (bindingsPreference) revealSelectedProperty();
+    });
+    bindingsReview.addEventListener('click', openAssumptionsReview);
+    bindingsBack.addEventListener('click', () => closeVocabularyView(true));
+    bindingSuggestions.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeVocabularyView(true);
+      }
+    });
+    narrowLayout.addEventListener('change', updateBindingsVisibility);
+    updateBindingsVisibility();
+    copySource.addEventListener('click', () => copyText(source.value, copySource));
+    copyOutput.addEventListener('click', () => {
+      const active = tabs.find(tab => tab.getAttribute('aria-selected') === 'true');
+      const id = active?.id ?? 'graph-tab';
+      const text = id === 'graph-tab' || id === 'rdf-tab' ? outputs.nt : outputs[id.replace('-tab', '')] ?? '';
+      copyText(text, copyOutput);
+    });
+    propertyList.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && activeProperty !== null) {
+        event.preventDefault();
+        closeBindingDetails();
+      }
+    });
+    historyPanel.addEventListener('beforetoggle', event => {
+      if (event.newState === 'open') renderSourceHistory();
+    });
+    historyPanel.addEventListener('toggle', event => {
+      if (event.newState === 'open') historyList.querySelector('[aria-current="step"]').scrollIntoView({ block: 'nearest' });
+    });
+    historyUndo.addEventListener('click', () => {
+      goToSourceHistory(historyIndex - 1);
+      if (historyUndo.disabled) historyRedo.focus();
+    });
+    historyRedo.addEventListener('click', () => {
+      goToSourceHistory(historyIndex + 1);
+      if (historyRedo.disabled) historyUndo.focus();
+    });
+    toastUndo.addEventListener('click', () => {
+      if (goToSourceHistory(historyIndex - 1)) source.focus({ preventScroll: true });
+    });
+    source.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      const key = event.key.toLowerCase();
+      if (!event.altKey && (event.metaKey || event.ctrlKey) && (key === 'z' || (event.ctrlKey && key === 'y'))) {
+        event.preventDefault();
+        goToSourceHistory(historyIndex + (key === 'y' || event.shiftKey ? 1 : -1));
+      } else if (key.startsWith('arrow') || key === 'home' || key === 'end') {
+        typingGroup = null;
+      }
+    });
+    for (const eventName of ['blur', 'pointerdown']) {
+      source.addEventListener(eventName, () => { typingGroup = null; });
+    }
+    for (const eventName of ['compositionstart', 'compositionend']) {
+      source.addEventListener(eventName, () => {
+        composingSource = eventName === 'compositionstart';
+        typingGroup = null;
+      });
+    }
+    source.addEventListener('click', event => {
+      if (composingSource || event.detail !== 1 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey ||
+          source.selectionStart !== source.selectionEnd) return;
+      const caret = source.selectionStart;
+      const text = source.value;
+      const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
+      const nextLine = text.indexOf('\n', caret);
+      const lineEnd = nextLine === -1 ? text.length : nextLine;
+      const range = sourcePropertyRanges.find(({ start }) => start >= lineStart && start < lineEnd);
+      if (!range || !propertyButtons.has(range.name)) return;
+      selectBindingProperty(range.name);
+      revealSelectedProperty();
+    });
+    source.addEventListener('beforeinput', event => {
+      if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+        abortDemo();
+        if (event.cancelable) {
+          event.preventDefault();
+          goToSourceHistory(historyIndex + (event.inputType === 'historyUndo' ? -1 : 1));
+        }
+        return;
+      }
+      if (demoTimer !== null) endDemo();
+      beforeInputState = readSourceState();
+    });
+    const sourceEditLabels = new Map([
+      ['insertText', 'Typed text'],
+      ['insertCompositionText', 'Typed text'],
+      ['insertFromPaste', 'Pasted text'],
+      ['insertFromDrop', 'Dropped text'],
+      ['insertLineBreak', 'Inserted line break'],
+      ['deleteByCut', 'Cut text'],
+    ]);
+    source.addEventListener('input', event => {
+      const type = event.inputType ?? '';
+      if (type === 'historyUndo' || type === 'historyRedo') {
+        if (!goToSourceHistory(historyIndex + (type === 'historyUndo' ? -1 : 1))) {
+          restoreSourceState(sourceHistory[historyIndex]);
+          refresh();
+        }
+        return;
+      }
+      const before = beforeInputState ?? sourceHistory[historyIndex];
+      beforeInputState = null;
+      const label = sourceEditLabels.get(type) ?? (type.startsWith('delete') ? 'Deleted text' : 'Edited source');
+      recordSourceChange(before, label, type);
+      refresh();
+    });
+    source.addEventListener('scroll', syncSourceScroll);
+    new ResizeObserver(sizeSourceHighlight).observe(source);
+    outputToggle.addEventListener('click', () => {
+      const visible = output.hidden;
+      if (!visible && workspace.hasAttribute('data-focus')) setFocus(false);
+      output.hidden = !visible;
+      workspace.toggleAttribute('data-output', visible);
+      outputToggle.setAttribute('aria-expanded', visible);
+      outputToggle.textContent = visible ? 'Hide preview' : 'View output';
+      requestAnimationFrame(relayoutGraph);
+    });
+
+    function setFocus(focused) {
+      workspace.toggleAttribute('data-focus', focused);
+      focusOutput.textContent = focused ? 'Show source' : 'Focus';
+      focusOutput.setAttribute('aria-pressed', String(focused));
+      focusOutput.title = focused
+        ? 'Show the source pane again'
+        : 'Hide the source pane and give the preview the full width';
+      requestAnimationFrame(relayoutGraph);
+    }
+    focusOutput.addEventListener('click', () => setFocus(!workspace.hasAttribute('data-focus')));
+
+    function setExpanded(expanded) {
+      output.toggleAttribute('data-expanded', expanded);
+      expandOutput.textContent = expanded ? 'Exit full screen' : 'Full screen';
+      expandOutput.setAttribute('aria-pressed', String(expanded));
+      requestAnimationFrame(relayoutGraph);
+    }
+    expandOutput.addEventListener('click', () => setExpanded(!output.hasAttribute('data-expanded')));
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !output.hasAttribute('data-expanded') || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      setExpanded(false);
+      expandOutput.focus({ preventScroll: true });
+    });
+
+    const splitterWidth = 6;
+    let splitRatio = 0.615;
+    try {
+      const saved = Number(localStorage.getItem('tripl-split'));
+      if (saved >= 0.2 && saved <= 0.8) splitRatio = saved;
+    } catch {}
+    function applySplit(ratio, persist = false) {
+      splitRatio = Math.min(0.8, Math.max(0.2, ratio));
+      workspace.style.setProperty('--source-share', `${splitRatio}fr`);
+      workspace.style.setProperty('--output-share', `${1 - splitRatio}fr`);
+      splitter.setAttribute('aria-valuenow', String(Math.round(splitRatio * 100)));
+      if (persist) {
+        try { localStorage.setItem('tripl-split', String(splitRatio)); } catch {}
+      }
+      requestAnimationFrame(fitGraph);
+    }
+    applySplit(splitRatio);
+    let splitPointer = null;
+    splitter.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      splitPointer = event.pointerId;
+      splitter.setPointerCapture(event.pointerId);
+      document.body.setAttribute('data-resizing', '');
+    });
+    splitter.addEventListener('pointermove', event => {
+      if (splitPointer === null) return;
+      const rect = workspace.getBoundingClientRect();
+      const usable = rect.width - splitterWidth;
+      if (usable > 0) applySplit((event.clientX - rect.left) / usable);
+    });
+    function endSplit(event) {
+      if (splitPointer === null) return;
+      splitPointer = null;
+      document.body.removeAttribute('data-resizing');
+      if (splitter.hasPointerCapture(event.pointerId)) splitter.releasePointerCapture(event.pointerId);
+      applySplit(splitRatio, true);
+      requestAnimationFrame(relayoutGraph);
+    }
+    splitter.addEventListener('pointerup', endSplit);
+    splitter.addEventListener('pointercancel', endSplit);
+    splitter.addEventListener('keydown', event => {
+      const step = event.shiftKey ? 0.05 : 0.02;
+      if (event.key === 'ArrowLeft') { event.preventDefault(); applySplit(splitRatio - step, true); }
+      else if (event.key === 'ArrowRight') { event.preventDefault(); applySplit(splitRatio + step, true); }
+      else if (event.key === 'Home') { event.preventDefault(); applySplit(0.2, true); }
+      else if (event.key === 'End') { event.preventDefault(); applySplit(0.8, true); }
+    });
+    splitter.addEventListener('dblclick', () => applySplit(0.615, true));
+
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    function selectTab(selected) {
+      for (const tab of tabs) {
+        const active = tab === selected;
+        tab.setAttribute('aria-selected', active);
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+      }
+      if (selected.id === 'graph-tab') requestAnimationFrame(relayoutGraph);
+    }
+    for (const [index, tab] of tabs.entries()) {
+      tab.addEventListener('click', () => selectTab(tab));
+      tab.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[next].focus();
+        selectTab(tabs[next]);
+      });
+    }
+
+    const themeButtons = [...document.querySelectorAll('[data-theme-option]')];
+    function applyTheme(theme) {
+      const next = theme === 'light' || theme === 'dark' ? theme : 'os';
+      document.documentElement.dataset.theme = next;
+      for (const button of themeButtons) button.setAttribute('aria-pressed', String(button.dataset.themeOption === next));
+    }
+    for (const button of themeButtons) {
+      button.addEventListener('click', () => {
+        const theme = button.dataset.themeOption;
+        applyTheme(theme);
+        try { localStorage.setItem('tripl-theme', theme); } catch {}
+      });
+    }
+    applyTheme(document.documentElement.dataset.theme);
+
+    refresh();
+  </script>
+</body>
+</html>

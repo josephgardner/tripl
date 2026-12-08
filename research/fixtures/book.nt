@@ -1,0 +1,4 @@
+<http://example.com/book123> <http://purl.org/dc/elements/1.1/title> "The Great Gatsby" .
+<http://example.com/book123> <http://purl.org/dc/elements/1.1/creator> <http://example.com/author1> .
+<http://example.com/author1> <http://xmlns.com/foaf/0.1/name> "F. Scott Fitzgerald" .
+<http://example.com/book123> <http://purl.org/dc/elements/1.1/date> "1925-04-10" .

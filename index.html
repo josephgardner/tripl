@@ -89,6 +89,13 @@
       }
     }
 
+    .release-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .4rem 1rem;
+      margin-bottom: .75rem;
+    }
+
     /* GitHub button positioning */
     .github-button {
       position: fixed;
@@ -131,6 +138,10 @@
 
   <div id="editor">
     <h3>Tripl Editor</h3>
+    <nav class="release-links" aria-label="Tripl 3">
+      <a href="research/editor.html">Tripl 3 playground</a>
+      <a id="draft-link" href="research/candidate-spec.html">Read the draft</a>
+    </nav>
     <textarea id="triplInput">
 # Example Tripl Document
 book123 title "The Great Gatsby"
@@ -151,6 +162,10 @@ Paper beats Rock
   </div>
 
   <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('draft-link').href = 'research/candidate-spec.md';
+    }
+
     function parseTripl(input) {
       const lines = input.split("\n").map(line => line.trim());
       const triples = [];

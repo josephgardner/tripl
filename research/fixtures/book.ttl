@@ -1,0 +1,7 @@
+@base <http://example.com/> .
+@prefix dc: <http://purl.org/dc/elements/1.1/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+<book123> dc:title "The Great Gatsby" ;
+    dc:creator <author1> ;
+    dc:date "1925-04-10" .
+<author1> foaf:name "F. Scott Fitzgerald" .

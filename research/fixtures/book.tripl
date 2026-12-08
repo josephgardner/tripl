@@ -1,0 +1,8 @@
+@tripl 3
+@base http://example.com/
+@context catalog <https://example.com/vocab/catalog.jsonld> sha256:65239d2a4d284cd76ecd69c022c057274430a6042f0bec4355aec50d21310b48
+@context people <https://example.com/vocab/people.jsonld> sha256:843634d855026ab75ae60ad088c42a2ec87d2d21dd782c48852bad0b07d161e7
+book123 title "The Great Gatsby"
+book123 catalog:creator author1
+author1 name "F. Scott Fitzgerald"
+book123 date "1925-04-10"

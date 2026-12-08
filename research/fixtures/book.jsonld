@@ -1,0 +1,13 @@
+{
+  "@context": {
+    "@base": "http://example.com/",
+    "title": "http://purl.org/dc/elements/1.1/title",
+    "creator": {"@id":"http://purl.org/dc/elements/1.1/creator", "@type":"@id"},
+    "date": "http://purl.org/dc/elements/1.1/date",
+    "name": "http://xmlns.com/foaf/0.1/name"
+  },
+  "@graph": [
+    {"@id":"book123", "title":"The Great Gatsby", "creator":"author1", "date":"1925-04-10"},
+    {"@id":"author1", "name":"F. Scott Fitzgerald"}
+  ]
+}

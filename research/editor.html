@@ -287,7 +287,8 @@
           <button type="button" data-theme-option="dark" aria-pressed="false">Dark</button>
           <button type="button" data-theme-option="os" aria-pressed="true">OS</button>
         </div>
-        <a class="app-link" id="draft-link" href="candidate-spec.html">Read the draft</a>
+        <a class="app-link" id="draft-link" href="candidate-spec.html">Read the current draft</a>
+        <a class="app-link" id="legacy-editor-link" href="../legacy/">Legacy editor</a>
       </div>
     </header>
     <section class="workspace" id="workspace" data-output>
@@ -402,6 +403,7 @@ book123 date "1925-04-10"
   <script>
     if (location.protocol === 'file:') {
       document.getElementById('draft-link').href = 'candidate-spec.md';
+      document.getElementById('legacy-editor-link').href = '../legacy/index.html';
     }
 
     const supportedVersion = '3';

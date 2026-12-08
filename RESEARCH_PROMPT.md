@@ -4,7 +4,7 @@ Work in this checkout as a protocol researcher and language designer. Learn the 
 
 ## Reconstruct the design
 
-Start with `README.md` (experimental draft 2), the `parseTripl` and `toGraphviz` functions in `index.html`, and the examples in `graphviz.md`. Read the syntax change at `ac4c946`, the mapping work at `aff3e28`, and the unmerged `classes` experiment at `dae4f11` with `git show`. Check what has changed since those commits. Trace one example all the way from what the author types to the fully expanded RDF terms. The main-branch demo at `568775c` draws the book example without a base declaration. The draft requires one, and the Graphviz appendix uses an older bracketed form. Distinguish promises in the draft, behavior in the demo, and questions the historical record leaves open.
+Start with `docs/draft-2.md` (archived experimental draft 2), the `parseTripl` and `toGraphviz` functions in `legacy/index.html`, and the examples in `graphviz.md`. Read the syntax change at `ac4c946`, the mapping work at `aff3e28`, and the unmerged `classes` experiment at `dae4f11` with `git show`. Check what has changed since those commits. Trace one example all the way from what the author types to the fully expanded RDF terms. The main-branch demo at `568775c` draws the book example without a base declaration. The draft requires one, and the Graphviz appendix uses an older bracketed form. Distinguish promises in the draft, behavior in the demo, and questions the historical record leaves open.
 
 ## Learn enough to argue both sides
 

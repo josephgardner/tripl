@@ -1,9 +1,9 @@
 ---
-title: Tripl 3 draft
+title: Tripl 3 Current Draft
 layout: default
 ---
 
-# Tripl 3: pinned predicate contexts (candidate, not adopted)
+# Tripl 3 Current Draft
 
 **Experimental draft · 2026-12-05**
 

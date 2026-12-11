@@ -5,6 +5,19 @@
   const localIdPattern = /^[A-Za-z0-9_][A-Za-z0-9_.~-]*$/;
   const httpIriPattern = /^https?:\/\/([^/?#]+)((?:\/[^?#]*)?(?:\?[^#]*)?(?:#.*)?)$/i;
   const iriCharacters = /^[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+$/;
+  // RFC 3987 allows different characters in each component. Validate the
+  // original text so case, percent escapes, and Unicode survive expansion.
+  const iriParts = /^([A-Za-z][A-Za-z0-9+.-]*):(?:\/\/([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#([^#]*))?$/u;
+  const authorityParts = /^(?:([^@]*)@)?(\[[^\]]*\]|[^:]*)(?::[0-9]*)?$/u;
+  const unicodeIriChars = '\u00A0-\uD7FF\uF900-\uFDCF\uFDF0-\uFFEF'
+    + '\u{10000}-\u{DFFFD}\u{E1000}-\u{EFFFD}';
+  const privateIriChars = '\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}';
+  const iriComponent = extra => new RegExp(`^(?:[-A-Za-z0-9._~!$&'()*+,;=${unicodeIriChars}${extra}]|%[0-9A-Fa-f]{2})*$`, 'u');
+  const iriHost = iriComponent('');
+  const iriUser = iriComponent(':');
+  const iriPath = iriComponent(':@/');
+  const iriFragment = iriComponent(':@/?');
+  const iriQuery = iriComponent(`:@/?${privateIriChars}`);
 
   class TriplError extends Error {
     constructor(line, message) {
@@ -29,9 +42,35 @@
     return value;
   }
 
-  function explicitIri(token, line) {
+  function strictIri(value, line, isBase = false) {
+    const invalid = () => new TriplError(line, isBase
+      ? 'Use an absolute HTTP(S) base ending in /, with no userinfo, query, fragment, or dot segments.'
+      : 'Use a valid absolute IRI inside angle brackets.');
+    const parts = value.match(iriParts);
+    if (!parts || /\p{White_Space}/u.test(value)) throw invalid();
+    // The last two code points of each Unicode plane fall outside RFC 3987.
+    for (const character of value) {
+      if ((character.codePointAt(0) & 0xffff) >= 0xfffe) throw invalid();
+    }
+    const [, scheme, authority, path, query, fragment] = parts;
+    const authorityMatch = (authority ?? '').match(authorityParts);
+    if (!authorityMatch) throw invalid();
+    const [, user, host] = authorityMatch;
+    const validHost = host.startsWith('[')
+      ? /^\[v[0-9a-f]+\.[-a-z0-9._~!$&'()*+,;=:]+\]$/i.test(host) || URL.canParse(`http://${host}/`)
+      : iriHost.test(host);
+    const http = /^https?$/i.test(scheme);
+    if (!validHost || !iriUser.test(user ?? '') || !iriPath.test(path)
+      || !iriQuery.test(query ?? '') || !iriFragment.test(fragment ?? '')
+      || (http && (authority === undefined || !host))) throw invalid();
+    if (isBase && (!http || !iriCharacters.test(value) || user !== undefined
+      || query !== undefined || fragment !== undefined || !path.endsWith('/') || /\/\.{1,2}\//.test(path))) throw invalid();
+    return value;
+  }
+
+  function explicitIri(token, line, validate = checkedIri) {
     if (!token.startsWith('<') || !token.endsWith('>')) throw new TriplError(line, 'Put the full identifier inside angle brackets.');
-    return checkedIri(token.slice(1, -1), line);
+    return validate(token.slice(1, -1), line);
   }
 
   function baseIri(token, line) {
@@ -42,9 +81,9 @@
     return base;
   }
 
-  function resourceIri(token, base, line, prefixes) {
-    if (token.startsWith('<')) return explicitIri(token, line);
-    if (token.includes(':')) {
+  function resourceIri(token, base, line, prefixes, validate = checkedIri) {
+    if (token.startsWith('<')) return explicitIri(token, line, validate);
+    if (prefixes && token.includes(':')) {
       const [prefix, local, ...rest] = token.split(':');
       if (!aliasPattern.test(prefix) || !localIdPattern.test(local ?? '') || rest.length) {
         throw new TriplError(line, 'Use a prefixed name such as dc:title.');
@@ -65,7 +104,8 @@
   }
 
   function readHeader(source, options = {}) {
-    const supportedVersion = options.supportedVersion ?? '3';
+    const strict = options.strict === true;
+    const supportedVersion = strict ? '3' : (options.supportedVersion ?? '3');
     const defaultBase = options.defaultBase ?? 'https://example.com/';
     if (typeof source !== 'string') throw new TriplError(1, 'Read the document as text.');
     if (source.startsWith('\uFEFF')) throw new TriplError(1, 'Remove the byte order mark at the start.');
@@ -76,20 +116,24 @@
     }).filter(({ text }) => text && !text.startsWith('#'));
     let position = 0;
     const versionLine = /^@tripl(?:[ \t]|$)/.test(lines[position]?.text ?? '') ? lines[position++] : null;
+    if (strict && !versionLine) throw new TriplError(lines[0]?.number ?? 1, 'Start the document with @tripl 3.');
     if (versionLine && versionLine.text.match(/^@tripl[ \t]+([^ \t]+)$/)?.[1] !== supportedVersion) {
-      throw new TriplError(versionLine.number, `This preview supports @tripl ${supportedVersion}.`);
+      throw new TriplError(versionLine.number, strict ? 'Use @tripl 3.' : `This preview supports @tripl ${supportedVersion}.`);
     }
     const baseLine = /^@base(?:[ \t]|$)/.test(lines[position]?.text ?? '') ? lines[position++] : null;
+    if (strict && !baseLine) throw new TriplError(lines[position]?.number ?? versionLine.number + 1, 'Declare @base after @tripl 3.');
     let base = defaultBase;
     if (baseLine) {
       const token = baseLine.text.match(/^@base[ \t]+([^ \t]+)$/)?.[1];
       if (!token) throw new TriplError(baseLine.number, 'Supply one namespace URL after @base.');
-      base = baseIri(token, baseLine.number);
+      base = strict ? strictIri(token, baseLine.number, true) : baseIri(token, baseLine.number);
     }
     return { version: supportedVersion, versionLine, base, baseLine, body: lines.slice(position) };
   }
 
   function expand({ body, base }, options = {}) {
+    const strict = options.strict === true;
+    const validateIri = strict ? strictIri : checkedIri;
     const vocabularyOptions = options.vocabularyOptions ?? new Map();
     const aliases = new Map();
     const prefixes = new Map();
@@ -99,13 +143,18 @@
     const suggestions = new Map();
     const assumedPredicates = new Map();
     const uses = new Map();
+    const resolveResource = (token, line) => resourceIri(token, base, line, strict ? null : prefixes, validateIri);
     for (const { number, offset, text } of body) {
       if (text.startsWith('@')) {
         const [directive, alias, token, ...extra] = text.split(/[ \t]+/);
-        if (directive === '@tripl' || directive === '@base') throw new TriplError(number, 'Put optional @tripl and @base declarations at the top, in that order, once each.');
-        if (directive === '@context') throw new TriplError(number, 'Use inline @term declarations here. This preview reads local aliases.');
+        if (directive === '@tripl' || directive === '@base') {
+          throw new TriplError(number, strict ? 'Declare @tripl and @base only once at the top.'
+            : 'Put optional @tripl and @base declarations at the top, in that order, once each.');
+        }
+        if (directive === '@context') throw new TriplError(number, strict ? 'This reader supports inline @term bindings only.'
+          : 'Use inline @term declarations here. This preview reads local aliases.');
         if (triples.size) throw new TriplError(number, 'Move directives above the first triple.');
-        if (directive === '@prefix') {
+        if (directive === '@prefix' && !strict) {
           if (!aliasPattern.test(alias ?? '') || !token || extra.length) throw new TriplError(number, 'Use @prefix followed by a label and an identifier in angle brackets.');
           if (prefixes.has(alias)) throw new TriplError(number, `Declare prefix ${alias} once.`);
           prefixes.set(alias, explicitIri(token, number));
@@ -113,22 +162,24 @@
         }
         if (directive !== '@term' || !aliasPattern.test(alias ?? '') || !token || extra.length) throw new TriplError(number, 'Use @term followed by a predicate alias and an identifier in angle brackets.');
         if (aliases.has(alias)) throw new TriplError(number, `Declare ${alias} once.`);
-        aliases.set(alias, explicitIri(token, number));
+        aliases.set(alias, explicitIri(token, number, validateIri));
         continue;
       }
       const fields = text.match(/^([^ \t]+)[ \t]+([^ \t]+)[ \t]+([\s\S]+)$/d);
       if (!fields) throw new TriplError(number, 'Add a subject, predicate, and object on this line.');
       const [, subjectToken, predicateToken, objectToken] = fields;
-      const subject = resourceIri(subjectToken, base, number, prefixes);
+      const subject = resolveResource(subjectToken, number);
       const [start, end] = fields.indices[2];
       if (!occurrences.has(predicateToken)) occurrences.set(predicateToken, []);
       occurrences.get(predicateToken).push({ number, start: offset + start, end: offset + end });
       let predicate = aliases.get(predicateToken);
       if (!predicate) {
         if (predicateToken.startsWith('<')) {
-          predicate = explicitIri(predicateToken, number);
+          predicate = explicitIri(predicateToken, number, validateIri);
+        } else if (strict) {
+          throw new TriplError(number, `Unknown predicate ${JSON.stringify(predicateToken)}. Declare it with @term or use a full IRI.`);
         } else if (predicateToken.includes(':')) {
-          predicate = resourceIri(predicateToken, base, number, prefixes);
+          predicate = resolveResource(predicateToken, number);
           qualified.set(predicateToken, predicate);
         } else if (localIdPattern.test(predicateToken)) {
           const optionsForName = vocabularyOptions.get(predicateToken) ?? [];
@@ -144,11 +195,20 @@
         }
       }
       uses.set(predicateToken, (uses.get(predicateToken) ?? 0) + 1);
-      const object = objectToken.startsWith('"') ? { '@value': stringLiteral(objectToken, number) } : { '@id': resourceIri(objectToken, base, number, prefixes) };
+      const object = objectToken.startsWith('"') ? { '@value': stringLiteral(objectToken, number) } : { '@id': resolveResource(objectToken, number) };
       const serializedObject = '@id' in object ? `<${object['@id']}>` : JSON.stringify(object['@value']);
       triples.set(`<${subject}> <${predicate}> ${serializedObject}`, { subject, predicate, object });
     }
     return { triples, aliases, prefixes, qualified, occurrences, suggestions, assumedPredicates, uses };
+  }
+
+  function readInline(source) {
+    const options = { strict: true };
+    return expand(readHeader(source, options), options).triples;
+  }
+
+  function ntriples(triples) {
+    return [...triples.keys()].map(row => `${row} .`).join('\n');
   }
 
   function groupTriples(triples) {
@@ -230,7 +290,7 @@
     return JSON.stringify(document, null, 2);
   }
 
-  const api = { TriplError, readHeader, expand, groupTriples, turtle, jsonLd, aliasPattern, localIdPattern, httpIriPattern, iriCharacters };
+  const api = { TriplError, readHeader, expand, readInline, groupTriples, ntriples, turtle, jsonLd, aliasPattern, localIdPattern, httpIriPattern, iriCharacters };
   globalThis.TriplParser = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

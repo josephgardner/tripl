@@ -104,7 +104,7 @@ Expected graph (N-Triples; plain strings denote xsd:string):
 
 Changing `catalog:creator` to `creator` MUST fail: the two contexts disagree even though their respective properties are related. Replacing it with `people:creator` succeeds but produces a different graph. Reordering context declarations does not resolve ambiguity or change a successful graph.
 
-Fully standalone equivalent (no contexts or network):
+The standalone equivalent is also available as [`fixtures/book-inline.tripl`](fixtures/book-inline.tripl). The reader's conformance test checks its N-Triples export against `book.nt`.
 
 ```text
 @tripl 3

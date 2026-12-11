@@ -1,0 +1,10 @@
+@tripl 3
+@base http://example.com/
+@term title <http://purl.org/dc/elements/1.1/title>
+@term creator <http://purl.org/dc/elements/1.1/creator>
+@term name <http://xmlns.com/foaf/0.1/name>
+@term date <http://purl.org/dc/elements/1.1/date>
+book123 title "The Great Gatsby"
+book123 creator author1
+author1 name "F. Scott Fitzgerald"
+book123 date "1925-04-10"

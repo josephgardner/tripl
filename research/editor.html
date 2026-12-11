@@ -451,7 +451,7 @@ book123 date "1925-04-10"
       ['http://xmlns.com/foaf/0.1/name', 'A name for the thing.'],
       ['http://purl.org/dc/elements/1.1/date', 'A point or period of time in the resource lifecycle.'],
     ]);
-    const { TriplError, readHeader, expand, groupTriples, turtle, jsonLd, httpIriPattern } = globalThis.TriplParser;
+    const { TriplError, readHeader, expand, groupTriples, ntriples, turtle, jsonLd, httpIriPattern } = globalThis.TriplParser;
 
     function vocabularyIconFile(iri) {
       if (iri.startsWith('http://purl.org/dc/')) return 'dublin-core.png';
@@ -1620,9 +1620,8 @@ book123 date "1925-04-10"
         renderGutter();
         renderBindings(currentAliases, assumedPredicates);
         const graph = groupTriples(triples);
-        const rows = [...triples.keys()];
         outputs = {
-          nt: rows.map(row => `${row} .`).join('\n'),
+          nt: ntriples(triples),
           turtle: turtle(graph, header.base),
           jsonld: jsonLd(graph, header.base, aliases),
         };

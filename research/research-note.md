@@ -114,6 +114,21 @@ Run `python probe.py` from `research/` with RDFLib 7.5.0. The probe is a deliber
 
 The historical mapping snapshot used in the draft examples is available as prose; a general migration cannot assume historical server contents or infer original authors' intent. A migration tool should preserve exact expanded historical terms where known. If data owners want to correct erroneous terms, make a separate, reviewable graph change. New syntax needs an explicit version; old visualizer examples without a base are not valid interoperable documents.
 
+### Offline archive comparison
+
+The strict inline reader and the pinned-context probe both reproduced the four expected catalog triples. When the context URL hints changed, the pinned document still produced the original graph using archived bytes. An archive containing only the latest catalog revision could not read the old pinned document. Keeping both revisions allowed the maintainer to replay the old graph and explicitly upgrade the credit predicate from Dublin Core Elements to DCMI Terms. The equivalent inline upgrade changed the same single triple by editing the `@term` declaration. Copying the credit statement alone into a document with the new binding changed its predicate in both forms, even though the base stayed the same. [Experiment](context_archive_probe.py)
+
+| Fixture copies | Inline bytes | Pinned bytes, including shared contexts |
+|---|---:|---:|
+| 1 | 355 | 678 |
+| 10 | 3,550 | 4,485 |
+
+The pinned totals count the 255 shared context bytes once. Retaining both revisions took 409 bytes across three context digests. These are raw fixture sizes before compression. The experiment used synthetic vocabulary changes and measured replay and storage. It leaves authoring time and error rates open.
+
+Keep inline bindings as the baseline for the reader. Test pinned contexts in the catalog editing trial to see whether shared mappings reduce setup time or incorrect predicates enough to justify retaining exact context bytes.
+
+Run `python -B research/context_archive_probe.py` from the repository root with Node.js and RDFLib 7.5.0 available. The comparison uses local fixtures.
+
 ## 6. Pilot and decision gates
 
 1. Build a strict reader/exporter (N-Triples/Turtle) before changing the browser demo. Separate parser, term resolver and rendering. Exercise both inline and pinned forms against public fixtures; have a second implementer write a reader from the specification alone.

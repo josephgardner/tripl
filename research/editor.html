@@ -170,9 +170,17 @@
     [role="tab"] { border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--ink-soft); padding: .2rem .45rem; font-size: .66rem; font-weight: 600; }
     [role="tab"]:hover { color: var(--ink); }
     [role="tab"][aria-selected="true"] { border-color: var(--border); background: var(--sheet); color: var(--ink); }
-    .graph-panel { position: relative; overflow: hidden; container-type: inline-size; }
+    .graph-panel { position: relative; overflow: auto; container-type: inline-size; }
+    .graph-canvas { position: relative; width: 100%; height: 100%; overflow: clip; }
+    .graph-panel[data-pannable] .graph-canvas { cursor: grab; }
+    .graph-panel[data-pannable] a { cursor: pointer; }
+    .graph-panel[data-panning], .graph-panel[data-panning] .graph-canvas { cursor: grabbing; user-select: none; }
     .graph-board { position: absolute; top: 0; left: 0; width: max-content; height: max-content; padding: 0; transform-origin: 0 0; }
-    .graph-node { position: absolute; width: 10.75rem; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); overflow-wrap: anywhere; transition: opacity .12s; }
+    .graph-board[data-layout] { top: 50%; left: 50%; }
+    .graph-zoom { display: flex; align-items: center; gap: .25rem; margin-inline-start: auto; }
+    .graph-zoom .quiet-button[aria-disabled="true"] { opacity: .5; cursor: default; }
+    .graph-zoom-level { min-width: 3.25em; text-align: center; font-variant-numeric: tabular-nums; }
+    .graph-node { position: absolute; width: 11.5rem; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); overflow-wrap: anywhere; transition: opacity .12s; }
     .graph-board[data-focus] .graph-node.is-muted { opacity: .28; }
     .graph-board[data-focus] .graph-edge.is-muted { opacity: .16; }
     .graph-edge { transition: opacity .12s; }
@@ -377,11 +385,21 @@ book123 date "1925-04-10"
             <button type="button" id="copy-output" class="quiet-button" title="Copy the active preview; the graph copies as N-Triples">Copy</button>
           </div>
         </div>
-        <div id="graph-panel" class="graph-panel" role="tabpanel" aria-labelledby="graph-tab" tabindex="0"><div class="graph-board" id="graph"></div></div>
+        <div id="graph-panel" class="graph-panel" role="tabpanel" aria-labelledby="graph-tab" tabindex="0">
+          <div class="graph-canvas" id="graph-canvas"><div class="graph-board" id="graph"></div></div>
+        </div>
         <div id="turtle-panel" role="tabpanel" aria-labelledby="turtle-tab" tabindex="0" hidden><pre><code id="turtle"></code></pre></div>
         <div id="rdf-panel" role="tabpanel" aria-labelledby="rdf-tab" tabindex="0" hidden><pre><code id="rdf"></code></pre></div>
         <div id="jsonld-panel" role="tabpanel" aria-labelledby="jsonld-tab" tabindex="0" hidden><pre><code id="jsonld"></code></pre></div>
-        <div class="feedback"><p id="output-status" role="status"></p></div>
+        <div class="feedback">
+          <p id="output-status" role="status"></p>
+          <div id="graph-zoom" class="graph-zoom" role="group" aria-label="Graph zoom" hidden>
+            <button type="button" id="zoom-out" class="quiet-button" aria-label="Zoom out">−</button>
+            <output id="graph-zoom-level" class="graph-zoom-level" aria-label="Zoom level"></output>
+            <button type="button" id="zoom-in" class="quiet-button" aria-label="Zoom in">+</button>
+            <button type="button" id="fit-graph" class="quiet-button">Fit graph</button>
+          </div>
+        </div>
       </section>
     </section>
     <dialog class="vocabulary-dialog" id="vocabulary-dialog" aria-labelledby="vocabulary-heading">
@@ -400,6 +418,8 @@ book123 date "1925-04-10"
   <script src="tripl-parser.js"></script>
   <script src="tripl-demo.js"></script>
   <script src="tripl-highlight.js"></script>
+  <script src="third-party/viz-3.31.0.js"></script>
+  <script src="tripl-graph.js"></script>
   <script>
     if (location.protocol === 'file:') {
       document.getElementById('draft-link').href = 'candidate-spec.md';
@@ -470,33 +490,112 @@ book123 date "1925-04-10"
     }
 
     const graphBoard = document.getElementById('graph');
+    const graphCanvas = document.getElementById('graph-canvas');
     const graphPanel = document.getElementById('graph-panel');
+    const graphZoom = document.getElementById('graph-zoom');
+    const zoomOut = document.getElementById('zoom-out');
+    const zoomIn = document.getElementById('zoom-in');
+    const graphZoomLevel = document.getElementById('graph-zoom-level');
+    const minAutoFitScale = 0.8;
+    const maxGraphZoom = 3;
+    let graphSize = null;
+    let layoutGraph = null;
+    let laidOutFor = '';
+    let fitEntireGraph = false;
+    let manualGraphScale = null;
     let graphScale = 1;
-    let drawArrows = () => {};
-    let graphView = null;
-    new ResizeObserver(() => fitGraph()).observe(graphPanel);
+    let minGraphZoom = 0.25;
+    let graphviz = null;
+    let graphPan = null;
+    new ResizeObserver(relayoutGraph).observe(graphPanel);
+    globalThis.Viz?.instance().then(instance => {
+      graphviz = instance;
+      laidOutFor = '';
+      relayoutGraph();
+    }, () => { /* Keep the grid preview available if WebAssembly cannot initialize. */ });
 
     function fitGraph() {
-      if (!graphPanel.clientWidth || !graphPanel.clientHeight) return;
-      if (!graphBoard.querySelector('.graph-node')) {
-        graphScale = 1;
+      const width = graphPanel.offsetWidth;
+      const height = graphPanel.offsetHeight;
+      graphZoom.hidden = !width || !height || !graphSize;
+      if (graphZoom.hidden) graphPanel.removeAttribute('data-pannable');
+      if (!width || !height) return;
+      if (!graphSize) {
+        graphCanvas.style.width = '';
+        graphCanvas.style.height = '';
         graphBoard.style.transform = '';
         return;
       }
-      const width = graphBoard.offsetWidth;
-      const height = graphBoard.offsetHeight;
-      if (!width || !height) return;
-      const scale = Math.min(1, graphPanel.clientWidth / width, graphPanel.clientHeight / height);
-      graphScale = scale;
-      const x = Math.max(0, (graphPanel.clientWidth - width * scale) / 2);
-      const y = Math.max(0, (graphPanel.clientHeight - height * scale) / 2);
-      graphBoard.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
-      drawArrows();
+      const fitScale = Math.min(1, width / graphSize.width, height / graphSize.height);
+      const wholeGraph = fitEntireGraph || output.hasAttribute('data-expanded');
+      graphScale = manualGraphScale ?? (wholeGraph ? fitScale : Math.max(minAutoFitScale, fitScale));
+      minGraphZoom = Math.min(0.25, fitScale, graphScale);
+      const fits = graphScale <= fitScale;
+      graphCanvas.style.width = fits ? '100%' : `max(100%, ${graphSize.width * graphScale}px)`;
+      graphCanvas.style.height = fits ? '100%' : `max(100%, ${graphSize.height * graphScale}px)`;
+      graphBoard.style.transform = `scale(${graphScale}) translate(-50%, -50%)`;
+      graphPanel.toggleAttribute('data-pannable', graphPanel.scrollWidth > graphPanel.clientWidth
+        || graphPanel.scrollHeight > graphPanel.clientHeight);
+      const percentage = `${Math.round(graphScale * 100)}%`;
+      if (graphZoomLevel.value !== percentage) graphZoomLevel.value = percentage;
+      zoomOut.setAttribute('aria-disabled', String(graphScale <= minGraphZoom));
+      zoomIn.setAttribute('aria-disabled', String(graphScale >= maxGraphZoom));
     }
 
+    function changeGraphZoom(factor) {
+      const nextScale = Math.min(maxGraphZoom, Math.max(minGraphZoom, graphScale * factor));
+      if (nextScale === graphScale) return;
+      const panel = graphPanel.getBoundingClientRect();
+      const before = graphBoard.getBoundingClientRect();
+      const x = (panel.left + graphPanel.clientWidth / 2 - before.left) / before.width;
+      const y = (panel.top + graphPanel.clientHeight / 2 - before.top) / before.height;
+      manualGraphScale = nextScale;
+      fitGraph();
+      const after = graphBoard.getBoundingClientRect();
+      graphPanel.scrollBy(
+        after.left + x * after.width - panel.left - graphPanel.clientWidth / 2,
+        after.top + y * after.height - panel.top - graphPanel.clientHeight / 2,
+      );
+    }
+
+    graphPanel.addEventListener('pointerdown', event => {
+      if (graphPan || event.button !== 0 || event.pointerType === 'touch' || event.shiftKey
+        || !graphPanel.hasAttribute('data-pannable') || !graphCanvas.contains(event.target) || event.target.closest('a')) return;
+      graphPan = {
+        pointerId: event.pointerId,
+        x: event.clientX + graphPanel.scrollLeft,
+        y: event.clientY + graphPanel.scrollTop,
+      };
+      graphPanel.setAttribute('data-panning', '');
+      graphPanel.setPointerCapture(event.pointerId);
+    });
+    graphPanel.addEventListener('pointermove', event => {
+      if (event.pointerId !== graphPan?.pointerId) return;
+      graphPanel.scrollTo(graphPan.x - event.clientX, graphPan.y - event.clientY);
+    });
+    graphPanel.addEventListener('lostpointercapture', event => {
+      if (event.pointerId !== graphPan?.pointerId) return;
+      graphPan = null;
+      graphPanel.removeAttribute('data-panning');
+    });
+
+    zoomOut.addEventListener('click', () => changeGraphZoom(0.8));
+    zoomIn.addEventListener('click', () => changeGraphZoom(1.25));
+    document.getElementById('fit-graph').addEventListener('click', () => {
+      manualGraphScale = null;
+      fitEntireGraph = true;
+      fitGraph();
+    });
+
     function relayoutGraph() {
-      if (!graphView) return;
-      showGraph(graphView.graph, graphView.base, graphView.aliases);
+      const width = graphPanel.offsetWidth;
+      const height = graphPanel.offsetHeight;
+      const cardWidth = graphBoard.querySelector('.graph-node')?.offsetWidth ?? 0;
+      const key = `${width}:${height}:${cardWidth}`;
+      if (width && height && layoutGraph && key !== laidOutFor) {
+        graphSize = layoutGraph(width, height);
+        laidOutFor = key;
+      }
       fitGraph();
     }
 
@@ -506,94 +605,11 @@ book123 date "1925-04-10"
       return element;
     }
 
-    function layoutGrid(items, links, panelWidth, panelHeight) {
-      const count = items.length;
-      const maxWidth = Math.max(...items.map(item => item.w));
-      const aspect = Math.max(0.55, Math.min(2.4, panelWidth / Math.max(1, panelHeight)));
-      const columns = Math.max(1, Math.round(Math.sqrt(count * aspect)));
-      const rows = Math.ceil(count / columns);
-      const degree = new Map(items.map(item => [item.iri, 0]));
-      for (const [a, b] of links) {
-        degree.set(a.iri, degree.get(a.iri) + 1);
-        degree.set(b.iri, degree.get(b.iri) + 1);
-      }
-      const ordered = [...items].sort((a, b) => (degree.get(b.iri) - degree.get(a.iri)) || (a.index - b.index));
-      const cells = [];
-      for (let row = 0; row < rows; row += 1) {
-        for (let column = 0; column < columns; column += 1) {
-          const dx = column - (columns - 1) / 2;
-          const dy = row - (rows - 1) / 2;
-          cells.push({ column, row, distance: dx * dx + dy * dy });
-        }
-      }
-      cells.sort((a, b) => a.distance - b.distance || a.row - b.row || a.column - b.column);
-      const slotItems = new Array(count);
-      ordered.forEach((item, slot) => {
-        item.slot = slot;
-        slotItems[slot] = item;
-      });
-      const edgeCost = () => {
-        let total = 0;
-        for (const [a, b] of links) {
-          const first = cells[a.slot];
-          const second = cells[b.slot];
-          const dx = first.column - second.column;
-          const dy = first.row - second.row;
-          total += dx * dx + dy * dy;
-        }
-        return total;
-      };
-      const swapSlots = (first, second) => {
-        const a = slotItems[first];
-        const b = slotItems[second];
-        slotItems[first] = b;
-        slotItems[second] = a;
-        a.slot = second;
-        b.slot = first;
-      };
-      let best = edgeCost();
-      if (count <= 80) {
-        for (let pass = 0; pass < 6; pass += 1) {
-          let improved = false;
-          for (let i = 0; i < count; i += 1) {
-            for (let j = i + 1; j < count; j += 1) {
-              swapSlots(i, j);
-              const next = edgeCost();
-              if (next + 1e-6 < best) {
-                best = next;
-                improved = true;
-              } else {
-                swapSlots(i, j);
-              }
-            }
-          }
-          if (!improved) break;
-        }
-      }
-      const gap = 24;
-      const margin = 26;
-      const cellWidth = maxWidth + gap;
-      const rowHeights = Array.from({ length: rows }, () => 0);
-      for (const item of items) rowHeights[cells[item.slot].row] = Math.max(rowHeights[cells[item.slot].row], item.h);
-      const rowTops = [];
-      let y = margin;
-      for (const height of rowHeights) {
-        rowTops.push(y);
-        y += height + gap;
-      }
-      for (const item of items) {
-        const cell = cells[item.slot];
-        item.left = margin + cell.column * cellWidth + (maxWidth - item.w) / 2;
-        item.top = rowTops[cell.row] + (rowHeights[cell.row] - item.h) / 2;
-      }
-      return {
-        width: margin * 2 + columns * maxWidth + gap * (columns - 1),
-        height: y - gap + margin,
-      };
-    }
-
     function showGraph(graph, base, aliases) {
-      drawArrows = () => {};
+      layoutGraph = null;
+      graphSize = null;
+      laidOutFor = '';
+      delete graphBoard.dataset.layout;
       graphBoard.removeAttribute('data-focus');
       graphBoard.replaceChildren();
       if (!graph.size) {
@@ -601,8 +617,8 @@ book123 date "1925-04-10"
         empty.className = 'graph-empty';
         empty.textContent = 'Write a triple to see it here.';
         graphBoard.append(empty);
-        graphScale = 1;
-        graphBoard.style.transform = '';
+        graphBoard.style.width = '';
+        graphBoard.style.height = '';
         return;
       }
       const labels = new Map([...aliases].map(([name, iri]) => [iri, name]));
@@ -623,13 +639,9 @@ book123 date "1925-04-10"
           }
         }
       }
-      const nodeList = [...resources.keys()];
-      const cards = new Map();
-      const nodeIndex = new Map();
       const items = [];
-      for (const iri of nodeList) {
-        const index = nodeIndex.size;
-        nodeIndex.set(iri, index);
+      for (const iri of resources.keys()) {
+        const index = items.length;
         const card = document.createElement('article');
         card.className = 'graph-node';
         card.dataset.index = index;
@@ -680,27 +692,19 @@ book123 date "1925-04-10"
           }
           card.append(list);
         }
-        cards.set(iri, card);
-        items.push({ iri, card, w: 0, h: 0 });
+        items.push({ iri, index, card });
         graphBoard.append(card);
       }
-      items.forEach((item, index) => {
-        item.index = index;
-        item.w = item.card.offsetWidth || 172;
-        item.h = item.card.offsetHeight || 120;
-      });
       const itemByIri = new Map(items.map(item => [item.iri, item]));
       const graphLinks = [];
       for (const [from, targets] of resources) {
-        for (const to of targets.keys()) graphLinks.push([itemByIri.get(from), itemByIri.get(to)]);
+        for (const [to, predicates] of targets) {
+          graphLinks.push({
+            from: itemByIri.get(from), to: itemByIri.get(to), predicates,
+            labelText: predicates.map(propertyName).join(', '),
+          });
+        }
       }
-      const layout = layoutGrid(items, graphLinks, graphPanel.clientWidth || 900, graphPanel.clientHeight || 600);
-      for (const item of items) {
-        item.card.style.left = `${item.left}px`;
-        item.card.style.top = `${item.top}px`;
-      }
-      graphBoard.style.width = `${layout.width}px`;
-      graphBoard.style.height = `${layout.height}px`;
 
       function setHighlight(index) {
         if (index === undefined) {
@@ -709,7 +713,7 @@ book123 date "1925-04-10"
           return;
         }
         const active = new Set([String(index)]);
-        graphBoard.setAttribute('data-focus', '');
+        graphBoard.dataset.focus = index;
         for (const group of graphBoard.querySelectorAll('.graph-edge')) {
           const on = group.dataset.from === String(index) || group.dataset.to === String(index);
           group.classList.toggle('is-active', on);
@@ -724,84 +728,60 @@ book123 date "1925-04-10"
       }
       const layer = svgElement('svg', { class: 'graph-arrows', 'aria-hidden': 'true' });
       graphBoard.prepend(layer);
-      drawArrows = () => {
-        const board = graphBoard.getBoundingClientRect();
-        if (!board.width) return;
-        const scale = graphScale || 1;
-        const box = (element) => {
-          const rect = element.getBoundingClientRect();
-          return {
-            left: (rect.left - board.left) / scale,
-            top: (rect.top - board.top) / scale,
-            right: (rect.right - board.left) / scale,
-            bottom: (rect.bottom - board.top) / scale,
-            width: rect.width / scale,
-            height: rect.height / scale,
-          };
-        };
-        const borderPoint = (rect, towardX, towardY) => {
-          const centerX = rect.left + rect.width / 2;
-          const centerY = rect.top + rect.height / 2;
-          const dx = towardX - centerX;
-          const dy = towardY - centerY;
-          if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return { x: centerX, y: centerY };
-          const horizontal = Math.abs(dx) < 0.001 ? Infinity : rect.width / 2 / Math.abs(dx);
-          const vertical = Math.abs(dy) < 0.001 ? Infinity : rect.height / 2 / Math.abs(dy);
-          const ratio = Math.min(horizontal, vertical);
-          return { x: centerX + dx * ratio, y: centerY + dy * ratio };
-        };
-        const marker = svgElement('marker', { id: 'graph-arrow', markerWidth: 7, markerHeight: 7, refX: 6, refY: 3.5, orient: 'auto' });
-        marker.append(svgElement('path', { d: 'M0 0 L7 3.5 L0 7 Z' }));
-        const elements = [marker];
-        const edgeCount = [...resources.values()].reduce((count, targets) => count + targets.size, 0);
-        layer.toggleAttribute('data-labels', edgeCount <= 14);
-        for (const [from, targets] of resources) {
-          const source = box(cards.get(from));
-          const sourceX = source.left + source.width / 2;
-          const sourceY = source.top + source.height / 2;
-          for (const [to, predicates] of targets) {
-            const target = box(cards.get(to));
-            const targetX = target.left + target.width / 2;
-            const targetY = target.top + target.height / 2;
-            const predicate = predicates[0];
-            const labelText = `${predicates.map(propertyName).join(', ')} ↗`;
-            const labelLink = svgElement('a', { href: definitionUrl(predicate), target: '_blank', rel: 'noreferrer', 'aria-label': `Open definition ${predicate}` });
-            let curve;
-            let labelX;
-            let labelY;
-            if (from === to) {
-              const edge = source.right;
-              curve = `M ${edge} ${sourceY - 14} C ${edge + 52} ${sourceY - 54}, ${edge + 52} ${sourceY + 54}, ${edge} ${sourceY + 14}`;
-              labelX = edge + 47;
-              labelY = sourceY + 3;
-            } else {
-              const start = borderPoint(source, targetX, targetY);
-              const end = borderPoint(target, sourceX, sourceY);
-              const dx = end.x - start.x;
-              const dy = end.y - start.y;
-              const distance = Math.hypot(dx, dy) || 1;
-              const normalX = -dy / distance;
-              const normalY = dx / distance;
-              const bend = Math.min(34, distance * 0.12);
-              curve = `M ${start.x} ${start.y} Q ${(start.x + end.x) / 2 + normalX * bend} ${(start.y + end.y) / 2 + normalY * bend} ${end.x} ${end.y}`;
-              labelX = (start.x + end.x) / 2 + normalX * 10;
-              labelY = (start.y + end.y) / 2 + normalY * 10 + 3;
+      layer.toggleAttribute('data-labels', graphLinks.length <= 14);
+      let neatoCache = null;
+      layoutGraph = (width, height) => {
+        for (const item of items) {
+          item.w = item.card.offsetWidth;
+          item.h = item.card.offsetHeight;
+        }
+        if (graphviz) {
+          const sizes = items.map(item => `${item.w}x${item.h}`).join(',');
+          const key = `${items.length === 2 ? width : ''}:${sizes}`;
+          if (neatoCache?.key !== key) {
+            let layout = null;
+            try {
+              layout = TriplGraph.neatoLayout(graphviz, items, graphLinks, width);
+            } catch (error) {
+              console.warn('Neato layout unavailable for this graph.', error);
             }
-            const text = svgElement('text', { x: labelX, y: labelY, style: 'text-anchor: middle' });
-            text.textContent = labelText;
-            labelLink.append(text);
-            const group = svgElement('g', { class: 'graph-edge', 'data-from': nodeIndex.get(from), 'data-to': nodeIndex.get(to) });
-            const title = svgElement('title', {});
-            title.textContent = `${labelText.replace(' ↗', '')} → ${name(to)}`;
-            const path = svgElement('path', { d: curve, 'marker-end': 'url(#graph-arrow)' });
-            group.append(title, path, labelLink);
-            elements.push(group);
+            neatoCache = { key, layout };
           }
         }
-        layer.replaceChildren(...elements);
+        const neato = neatoCache?.layout;
+        const layout = neato || TriplGraph.layoutGraph(items, graphLinks, width, height);
+        graphBoard.dataset.layout = neato ? 'neato' : 'grid';
+        for (const item of items) {
+          item.card.style.left = `${item.left}px`;
+          item.card.style.top = `${item.top}px`;
+        }
+        graphBoard.style.width = `${layout.width}px`;
+        graphBoard.style.height = `${layout.height}px`;
+
+        const marker = svgElement('marker', { id: 'graph-arrow', markerWidth: 7, markerHeight: 7, refX: 7, refY: 3.5, orient: 'auto' });
+        marker.append(svgElement('path', { d: 'M0 0 L7 3.5 L0 7 Z' }));
+        const routes = layout.routes ?? TriplGraph.routeEdges(graphLinks, items, layout);
+        const edges = routes.map(({ from, to, predicates, labelText, path, label }) => {
+          const predicate = predicates[0];
+          const group = svgElement('g', { class: 'graph-edge', 'data-from': from.index, 'data-to': to.index });
+          const title = svgElement('title', {});
+          title.textContent = `${labelText} → ${name(to.iri)}`;
+          const arrow = svgElement('path', { d: path, 'marker-end': 'url(#graph-arrow)' });
+          const labelLink = svgElement('a', { href: definitionUrl(predicate), target: '_blank', rel: 'noreferrer', 'aria-label': `Open definition ${predicate}` });
+          const text = svgElement('text', { x: label.x, y: label.y, style: `text-anchor: ${label.anchor}` });
+          const textLimit = Math.max(2, Math.floor(label.space / 6.25));
+          const characters = [...`${labelText} ↗`];
+          text.textContent = characters.length > textLimit
+            ? `${characters.slice(0, textLimit - 1).join('')}…`
+            : characters.join('');
+          labelLink.append(text);
+          group.append(title, arrow, labelLink);
+          return group;
+        });
+        layer.replaceChildren(marker, ...edges);
         if (graphBoard.hasAttribute('data-focus')) setHighlight(Number(graphBoard.dataset.focus));
+        return layout;
       };
-      drawArrows();
     }
 
     function showCode(id, value) {
@@ -1647,9 +1627,8 @@ book123 date "1925-04-10"
           jsonld: jsonLd(graph, header.base, aliases),
         };
         outputs.rdf = outputs.nt;
-        graphView = { graph, base: header.base, aliases: currentAliases };
         showGraph(graph, header.base, currentAliases);
-        fitGraph();
+        relayoutGraph();
         showCode('turtle', outputs.turtle);
         showCode('rdf', outputs.rdf);
         showCode('jsonld', outputs.jsonld);
@@ -1825,6 +1804,8 @@ book123 date "1925-04-10"
       output.toggleAttribute('data-expanded', expanded);
       expandOutput.textContent = expanded ? 'Exit full screen' : 'Full screen';
       expandOutput.setAttribute('aria-pressed', String(expanded));
+      fitEntireGraph = false;
+      manualGraphScale = null;
       requestAnimationFrame(relayoutGraph);
     }
     expandOutput.addEventListener('click', () => setExpanded(!output.hasAttribute('data-expanded')));
@@ -1893,6 +1874,7 @@ book123 date "1925-04-10"
         document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
       }
       if (selected.id === 'graph-tab') requestAnimationFrame(relayoutGraph);
+      else graphZoom.hidden = true;
     }
     for (const [index, tab] of tabs.entries()) {
       tab.addEventListener('click', () => selectTab(tab));
